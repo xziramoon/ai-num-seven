@@ -1,0 +1,57 @@
+name: Release
+
+# push เข้า main แล้วเลขเวอร์ชันใน package.json ยังไม่เคยปล่อย → ทดสอบ build ไฟล์ติดตั้ง แล้วปล่อยเป็น Release
+# คอมที่ร้านจะโหลดรุ่นใหม่เองผ่าน electron-updater
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: windows-latest
+    outputs:
+      release: ${{ steps.chk.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:windows
+      - id: chk
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(node -p "require('./package.json').version")
+          if [ "${{ github.ref }}" != "refs/heads/main" ] || [ "${{ github.event_name }}" = "pull_request" ]; then echo "release=no" >> "$GITHUB_OUTPUT";
+          elif gh release view "v$v" >/dev/null 2>&1; then echo "v$v ปล่อยแล้ว ข้าม"; echo "release=no" >> "$GITHUB_OUTPUT";
+          else echo "release=yes" >> "$GITHUB_OUTPUT"; fi
+
+  release:
+    needs: test
+    if: needs.test.outputs.release == 'yes'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx electron-builder --win --x64 --publish always
+        env:
+          GH_TOKEN: ${{ github.token }}
