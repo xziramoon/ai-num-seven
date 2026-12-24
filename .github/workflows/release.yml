@@ -52,6 +52,16 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx electron-builder --win --x64 --publish always
+      - run: npx electron-builder --win --x64 --publish never
+      # อัปโหลดครบทุกไฟล์ก่อนค่อยเผยแพร่ เครื่องที่ร้านจะได้ไม่เจอรุ่นที่ไฟล์ไม่ครบ
+      - shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          v=$(node -p "require('./package.json').version")
+          exe="dist/ai-num-seven-setup-$v.exe"
+          test -f "$exe" && test -f "$exe.blockmap" && test -f dist/latest.yml
+          grep -q "^version: $v$" dist/latest.yml
+          gh release create "v$v" "$exe" "$exe.blockmap" dist/latest.yml --draft --target "$GITHUB_SHA" --title "ไอ้หนุ่มเซเว่น $v" --generate-notes
+          gh release edit "v$v" --draft=false --latest

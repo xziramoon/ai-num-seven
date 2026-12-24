@@ -1,7 +1,7 @@
 {
   "name": "ai-num-seven",
   "productName": "ai-num-seven",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "ไอ้หนุ่มเซเว่น ดึงยอดขายจาก Sea & Hill แล้วส่งเข้า LINE",
   "author": "Ueng Lak Seng",
   "private": true,
