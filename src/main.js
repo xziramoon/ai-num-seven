@@ -16,7 +16,9 @@ const icon = () => nativeImage.createFromPath(path.join(__dirname, 'ui', 'icon.p
 // token เข้ารหัสด้วยบัญชี Windows เครื่องนี้ ไม่ส่งกลับไปที่หน้าจอ
 const hasToken = () => fs.existsSync(file('line-token.bin'));
 function setToken(t) { if (FAKE) return fs.writeFileSync(file('line-token.bin'), 'x'); if (!safeStorage.isEncryptionAvailable()) throw new Error('เครื่องนี้เข้ารหัส token ไม่ได้'); fs.writeFileSync(file('line-token.bin'), safeStorage.encryptString(t)); }
-async function push(to, text, k) { if (FAKE) { log('FAKE push ' + to.slice(0, 3)); return { ok: true, retry: false, error: '' }; } let t; try { t = safeStorage.decryptString(fs.readFileSync(file('line-token.bin'))); } catch (e) { return { ok: false, retry: false, error: 'เปิดรหัส LINE ไม่ได้ ให้ใส่ token ใหม่' }; } return line.push(t, to, text, k); }
+const readToken = () => safeStorage.decryptString(fs.readFileSync(file('line-token.bin')));
+const tokenOk = (t) => /^[\x21-\x7e]{20,1000}$/.test(t);
+async function push(to, text, k) { if (FAKE) { log('FAKE push ' + to.slice(0, 3)); return { ok: true, retry: false, error: '' }; } let t; try { t = readToken(); } catch (e) { return { ok: false, retry: false, error: 'เปิดรหัส LINE ไม่ได้ ให้ใส่ token ใหม่' }; } return line.push(t, to, text, k); }
 
 function state() {
   const c = auto.c, p = auto.next(new Date(), 0, hasToken());
@@ -31,7 +33,7 @@ function show() { if (!win || win.isDestroyed()) createWin(true); win.show(); if
 
 function lock(w) { w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', (e) => e.preventDefault()); }
 function createWin(visible) {
-  win = new BrowserWindow({ width: 820, height: 600, useContentSize: true, resizable: false, maximizable: false, show: false, title: NAME, icon: icon(), backgroundColor: '#b3201c', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false } });
+  win = new BrowserWindow({ width: 820, height: 668, useContentSize: true, resizable: false, maximizable: false, show: false, title: NAME, icon: icon(), backgroundColor: '#b3201c', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false } });
   win.setMenu(null); lock(win); win.loadFile(path.join(__dirname, 'ui', 'index.html')); if (visible) win.once('ready-to-show', () => win.show());
   win.on('close', (e) => { if (!quitting && auto.c.auto) { e.preventDefault(); win.hide(); notify(NAME, 'ยังทำงานอยู่นะครับ ปิดจริงได้จากไอคอนมุมขวาล่าง'); } });
 }
@@ -73,11 +75,17 @@ function ipc() {
   on('preview', () => (last ? { text: message(last, last.at, false), to: whoText(), again: !!auto.peek(last.date).done, ready: hasToken() && recipients(auto.c).length > 0 } : null));
   on('send', () => exclusive(async () => { if (!last || !hasToken() || !recipients(auto.c).length) return { error: 'ตั้งค่า LINE ก่อนครับ' }; const d = last.date; if (auto.peek(d).done) auto.resend(d); auto.pulled(d, message(last, last.at, false)); const e = await sendDay(d); if (e && !auto.c.auto) { delete auto.day(d).msg; auto.save(); } return { error: e }; }));
   on('save', (a) => {
-    const c = cleanConfig({ ...a.cfg, since: auto.c.since }), token = String(a.token || '').trim(), bad = checkConfig(c, hasToken() || !!token); if (bad) return { error: bad }; if (token && !/^[\x21-\x7e]{20,1000}$/.test(token)) return { error: 'LINE token ไม่ถูกต้อง คัดลอกมาใหม่ทั้งก้อน' };
+    const c = cleanConfig({ ...a.cfg, since: auto.c.since }), token = String(a.token || '').trim(), bad = checkConfig(c, hasToken() || !!token); if (bad) return { error: bad }; if (token && !tokenOk(token)) return { error: 'LINE token ไม่ถูกต้อง คัดลอกมาใหม่ทั้งก้อน' };
     try { if (token) setToken(token); if (c.auto && (!auto.c.auto || c.day !== auto.c.day)) c.since = c.day === 'today' ? key(new Date()) : addDays(key(new Date()), -1); store.write(file('settings.json'), c); auto.c = c; if (!!a.boot !== bootOn()) app.setLoginItemSettings({ openAtLogin: !!a.boot, ...loginOpt }); } catch (e) { return { error: 'บันทึกไม่ได้: ' + e.message }; }
     refresh(); return {};
   });
   on('test', () => exclusive(async () => { if (!hasToken() || !auto.c.boss) return { error: 'ใส่ token และ User ID ของ Boss ก่อน' }; const r = await push(auto.c.boss, `${NAME}มารายงานตัวครับ ต่อ LINE ได้แล้ว`, crypto.randomUUID()); return { error: r.ok ? '' : r.error }; }));
+  on('check', async (a) => { // ใช้ token ที่เพิ่งพิมพ์ ถ้าไม่มีใช้ตัวที่บันทึกไว้
+    let t = String(a || '').trim(); if (t && !tokenOk(t)) return { ok: false, name: '', error: 'token ไม่ถูกต้อง คัดลอกมาใหม่ทั้งก้อน' }; if (!t && !hasToken()) return { ok: false, name: '', error: 'ใส่ token ก่อน' };
+    if (FAKE) return { ok: true, name: 'หนุ่มเซเว่น', error: '' };
+    if (!t) { try { t = readToken(); } catch (e) { return { ok: false, name: '', error: 'เปิดรหัส LINE ไม่ได้ ให้ใส่ token ใหม่' }; } }
+    const r = await line.check(t); log('เช็ก LINE: ' + (r.ok ? 'ครบ' : r.error)); return r;
+  });
   on('update', async () => { if (!upd) return { error: 'ใช้ได้เฉพาะตัวที่ติดตั้งแล้ว' }; if (upd.state().status === 'ready') return { error: upd.install(true) ? '' : 'กำลังทำงานอยู่ รอสักครู่' }; await upd.check(); return {}; });
   on('folder', () => { shell.openPath(results()); return {}; }); on('log', () => { if (fs.existsSync(file('log.txt'))) shell.showItemInFolder(file('log.txt')); return {}; });
 }

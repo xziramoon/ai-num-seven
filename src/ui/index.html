@@ -30,7 +30,7 @@
 <label class="ck"><input type="checkbox" id="auto">ดึงยอดและส่งเข้า LINE เองทุกวัน</label><label class="ck"><input type="checkbox" id="boot">เปิดแอปเองเมื่อเข้า Windows</label>
 <div class="grid"><label>เริ่มได้ตั้งแต่<input type="time" id="from" required></label><label>ไม่เกิน<input type="time" id="to" required></label><label>รอเครื่องว่าง (นาที)<input type="number" id="idle" min="1" max="60" required></label><label>ส่งยอดของ<select id="daysel"><option value="yesterday">เมื่อวาน (เต็มวัน)</option><option value="today">วันนี้ (ถึงตอนดึง)</option></select></label></div>
 <label><span id="toklab">LINE Channel access token</span><input type="password" id="token" autocomplete="off"></label>
-<label class="ck"><input type="checkbox" id="toBoss">ส่งให้ Boss</label><input id="boss" aria-label="User ID ของ Boss" placeholder="User ID ของ Boss ขึ้นต้นด้วย U" spellcheck="false">
+<p id="how">หารหัสที่ขึ้นต้นด้วย U: เพิ่มหนุ่มเซเว่นเป็นเพื่อน แล้วพิมพ์ <b>id</b> ในแชต บอทจะตอบรหัสของคนนั้น คัดลอกมาวางช่องล่าง</p><label class="ck"><input type="checkbox" id="toBoss">ส่งให้ Boss</label><input id="boss" aria-label="User ID ของ Boss" placeholder="User ID ของ Boss ขึ้นต้นด้วย U" spellcheck="false">
 <label class="ck"><input type="checkbox" id="toOwner">ส่งให้เถ้าแก่</label><input id="owner" aria-label="User ID ของเถ้าแก่" placeholder="User ID ของเถ้าแก่ ขึ้นต้นด้วย U" spellcheck="false">
-<p id="msg" role="status"></p><div class="two"><button class="gold">บันทึก</button><button type="button" id="test">บันทึกและส่งทดสอบ</button></div></form></section>
+<p id="msg" role="status"></p><div class="three"><button class="gold">บันทึก</button><button type="button" id="check">เช็ก LINE</button><button type="button" id="test">ส่งทดสอบ</button></div></form></section>
 </main><script src="app.js"></script></body></html>
