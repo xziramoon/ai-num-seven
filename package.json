@@ -8,7 +8,7 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test/auto.test.js",
+    "test": "node test/auto.test.js && node test/worker.test.mjs",
     "dist": "electron-builder --win --x64 --publish never",
     "test:windows": "powershell -NoProfile -STA -ExecutionPolicy Bypass -File test/windows.test.ps1"
   },
