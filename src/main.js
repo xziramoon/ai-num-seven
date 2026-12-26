@@ -6,6 +6,7 @@ const line = require('./line'), store = require('./store'), { pull } = require('
 const NAME = 'ไอ้หนุ่มเซเว่น', TICK_MS = 10000, FAKE = !app.isPackaged && process.env.SEVEN_FAKE; // FAKE ใช้ตอนทดสอบเท่านั้น
 if (FAKE) app.setPath('userData', fs.mkdtempSync(path.join(app.getPath('temp'), 'seven-fake-')));
 let win, warnWin, tray, auto, upd = null, busy = false, quitting = false, locked = false, last = null, live = { mood: 'idle', text: '' };
+let conn = null, toName = ''; // ผลต่อ LINE ล่าสุด
 let fakePulls = 0, preview = null, storageFault = false;
 const yesterday = () => addDays(key(new Date()), -1);
 const file = (n) => path.join(app.getPath('userData'), n), results = () => { const d = file('results'); fs.mkdirSync(d, { recursive: true }); return d; };
@@ -26,23 +27,33 @@ async function push(to, text, k) { if (FAKE) { log('FAKE push ' + to.slice(0, 3)
 function state() {
   const now = new Date(), c = auto.c, pending = new Set(auto.pending(now));
   const plan = auto.next(now, powerMonitor.getSystemIdleTime(), hasToken());
-  const history = Object.keys(auto.s.days).sort().reverse().map(k => {
+  const history = Object.keys(auto.s.days).filter(k => !auto.peek(k).skip).sort().reverse().map(k => {
     const d = auto.peek(k);
     const issue = auto.issue(d, now);
     const overdue = !d.done && !pending.has(k);
-    return { day: thai(k), note: issue || (d.done ? (d.job ? 'LINE รับแล้ว' : 'ประวัติเดิม • ตรวจผู้รับ') :
+    return { key:k, day: thai(k), note: issue || (d.done ? (d.job ? 'LINE รับแล้ว' : 'ประวัติเดิม • ตรวจผู้รับ') :
       (overdue ? 'เกินช่วงย้อนหลัง • ' : '') + (d.error || 'รอส่ง')), problem: !!(issue || overdue || d.error) };
   });
   return { version:app.getVersion(), update:upd ? upd.state() : {status:'dev'}, cfg:c,
-    hasToken:hasToken(), boot:!FAKE && bootOn(), busy, live, history,
+    hasToken:hasToken(), boot:!FAKE && bootOn(), busy, live, history, conn,
     warning:storageFault ? 'ข้อมูลสถานะเสีย ระงับส่ง ให้ผู้ดูแลตรวจสอบ' :
       !c.owner ? 'ต้องยืนยันเถ้าแก่ในหน้าตั้งค่าก่อนส่ง' : auto.s.pause ||
       (history.some(x=>x.problem) ? 'มีรายการต้องตรวจสอบ ดูประวัติด้านล่าง' : ''),
     last:last && {dayText:thai(last.date),netText:money(last.net),goodsText:money(last.goods),discountText:money(last.discount),
-      available:last.date === yesterday() && !auto.peek(last.date).done && !auto.peek(last.date).msg && !auto.issue(auto.peek(last.date), now) && !auto.s.pause && !storageFault},
+      available:last.date === yesterday() && !storageFault},
     plan:plan.why || 'กำลังจะทำงาน', range:hm(c.from)+'–'+hm(c.to) };
 }
-const whoText = () => 'เถ้าแก่ • '+auto.c.owner.slice(-4);
+const whoText = () => (toName ? 'ไลน์ "'+toName+'"' : 'ไลน์ที่ลงท้าย '+auto.c.owner.slice(-4));
+async function connect(sendTest) { // เช็กผู้รับ แล้วส่งข้อความทดสอบถ้าสั่ง
+  let r;
+  if (!hasToken() || !auto.c.owner) r = { ok:false, error:'ใส่รหัส U และ token ก่อน' };
+  else if (FAKE) r = { ok:true, name:'ไลน์ทดสอบ' };
+  else { let t = ''; try { t = readToken(); } catch (e) { /* แจ้งข้างล่าง */ } r = t ? await line.who(t, auto.c.owner) : { ok:false, error:'เปิดรหัส LINE ไม่ได้ ให้ใส่ token ใหม่' }; }
+  toName = r.ok ? r.name : '';
+  if (r.ok && sendTest) { const p = await push(auto.c.owner, NAME+'มารายงานตัวครับ นี่คือข้อความทดสอบ ต่อ LINE ได้แล้ว', crypto.randomUUID()); if (!p.ok) r = { ok:false, error:p.error }; }
+  conn = { ok:!!r.ok, text:r.ok ? 'เชื่อมต่อแล้ว • ส่งให้ '+whoText() : 'ยังส่งไม่ได้ • '+r.error };
+  log((sendTest ? 'ส่งทดสอบ: ' : 'เช็กผู้รับ: ')+(r.ok ? 'ได้' : r.error)); return r;
+}
 function refresh(mood, text) { if (mood) live = { mood, text }; if (win && !win.isDestroyed()) win.webContents.send('state', state()); if (tray) tray.setToolTip(`${NAME}: ${auto.c.auto ? auto.next(new Date(), 0, hasToken()).why || 'กำลังจะทำงาน' : 'ส่งอัตโนมัติปิดอยู่'}`.slice(0, 120)); }
 
 const loginOpt = { args: ['--tray'] };
@@ -104,14 +115,16 @@ function ipc() {
   on('copy', () => { if (last) clipboard.writeText(message(last, last.at, false)); return {}; });
   on('preview', () => {
     if (busy || !state().last?.available || !hasToken() || !auto.c.owner) return null;
-    preview = {id:crypto.randomUUID(), text:message(last,last.at,false), to:whoText()};
+    const d = auto.peek(last.date);
+    preview = {id:crypto.randomUUID(), text:message(last,last.at,false), to:whoText(),
+      again:d.done ? 'วันนี้เคยส่งแล้ว กดยืนยันจะส่งอีกครั้ง' : d.job || d.msg || d.keys || d.sent ? 'มีงานเดิมของวันนี้ค้างอยู่ อาจเคยส่งถึงแล้ว กดยืนยันจะส่งใหม่' : ''};
     return preview;
   });
   on('send', id => exclusive(async () => {
     if (!preview || preview.id !== id || !state().last?.available || !hasToken()) return {error:'ข้อมูลเปลี่ยน กรุณาตรวจใหม่'};
     const text = preview.text;
     preview = null;
-    auto.pulled(last.date, text);
+    auto.again(last.date, text);
     return {error:await sendDay(last.date)};
   }));
   on('save', a => {
@@ -121,7 +134,7 @@ function ipc() {
     if (a.cfg.auto && !c.auto) return {error:'ตรวจผู้รับและช่วงเวลาอย่างน้อย 30 นาที'};
     const bad = checkConfig(c,hasToken() || !!token);
     if (bad || (token && !tokenOk(token))) return {error:bad || 'ตรวจ LINE token อีกครั้ง'};
-    const changed = c.owner !== auto.c.owner;
+    const changed = c.owner !== auto.c.owner, retest = changed || !!token;
     if (changed) c.auto = false;
     if (changed && !a.confirmOwner) return {error:'กรุณายืนยันเถ้าแก่'};
     if (!c.since || changed) c.since = yesterday();
@@ -134,9 +147,12 @@ function ipc() {
       if (a.confirmSettings && auto.s.pause) { delete auto.s.pause; auto.save(); }
       if (!FAKE && !!a.boot !== bootOn()) app.setLoginItemSettings({openAtLogin:!!a.boot,...loginOpt});
     } catch (e) { return {error:e.message}; }
+    if (retest) { conn = null; toName = ''; }
     refresh('idle','บันทึกแล้ว');
-    return {};
+    return {retest};
   });
+  on('test', () => exclusive(async () => { const r = await connect(true); refresh(r.ok ? 'happy' : 'sad', r.ok ? 'ส่งข้อความทดสอบให้ '+whoText()+' แล้ว เปิด LINE ดูได้เลย' : 'ส่งทดสอบไม่ได้ '+r.error); return {}; }));
+  on('remove', k => { if (busy || storageFault) return {error:'กำลังทำงานอยู่ รอสักครู่'}; preview = null; auto.remove(String(k)); log('ลบรายการ '+k); refresh('idle','ลบรายการแล้ว'); return {}; });
   on('check', async (a) => { // ใช้ token ที่เพิ่งพิมพ์ ถ้าไม่มีใช้ตัวที่บันทึกไว้
     let t = String(a || '').trim(); if (t && !tokenOk(t)) return { ok: false, name: '', error: 'token ไม่ถูกต้อง คัดลอกมาใหม่ทั้งก้อน' }; if (!t && !hasToken()) return { ok: false, name: '', error: 'ใส่ token ก่อน' };
     if (FAKE) return { ok: true, name: 'หนุ่มเซเว่น', error: '' };
@@ -172,6 +188,7 @@ else {
     tray = new Tray(icon().resize({ width: 16, height: 16 })); tray.on('click', show); tray.setContextMenu(Menu.buildFromTemplate([{ label: 'เปิดหน้าต่าง', click: show }, { type: 'separator' }, { label: 'ปิดแอป (หยุดส่งอัตโนมัติ)', click: () => { if (!busy) { quitting = true; app.quit(); } else notify(NAME, 'กำลังทำงานอยู่ รอให้เสร็จก่อนนะครับ'); } }]));
     powerMonitor.on('lock-screen', () => { locked = true; }); powerMonitor.on('unlock-screen', () => { locked = false; }); setInterval(() => { tick().catch((e) => log('tick: ' + e.message)); }, TICK_MS); refresh();
     if (app.isPackaged) { const { autoUpdater } = require('electron-updater'); upd = createUpdater({ updater: autoUpdater, log, onChange: () => refresh(), isBusy: () => busy, idleSec: () => powerMonitor.getSystemIdleTime(), beforeInstall: () => { quitting = true; store.write(file('after-update.json'), { hidden: !win || win.isDestroyed() || !win.isVisible() || win.isMinimized() }); } }); upd.start(); }
+    if (!FAKE && hasToken() && auto.c.owner) setTimeout(() => connect(false).then(() => refresh()).catch(() => {}), 3000);
     if (fresh) notify(NAME, 'อัปเดตเป็นรุ่น ' + app.getVersion() + ' แล้วครับ');
   });
 }

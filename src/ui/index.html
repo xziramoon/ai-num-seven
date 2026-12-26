@@ -29,16 +29,17 @@
 <button id="copy" disabled>คัดลอกข้อความ</button><button id="send" disabled>ส่งเข้า LINE</button>
 </div>
 <div id="info">
-<h2><label class="ck"><input type="checkbox" role="switch" id="auto">ส่งยอดเมื่อวานให้เถ้าแก่อัตโนมัติ</label></h2>
-<p id="plan"></p><p id="warning" role="alert"></p>
+<h2><label class="ck"><input type="checkbox" role="switch" id="auto">ส่งยอดเมื่อวานเข้า LINE อัตโนมัติ</label></h2>
+<p id="plan"></p>
+<p id="connrow"><span id="conn"></span><button type="button" id="test">ส่งทดสอบ</button></p><p id="warning" role="alert"></p>
 <ul id="history" aria-label="ประวัติและงานค้าง"></ul>
 </div>
 </section>
 <form hidden id="settings" role="tabpanel" aria-labelledby="nav">
-<h2>ผู้รับยอด • เถ้าแก่คนเดียว</h2>
-<p id="how">เพิ่มหนุ่มเซเว่นเป็นเพื่อน แล้วพิมพ์ <b>id</b> ในแชตส่วนตัวของเถ้าแก่ คัดลอกรหัสที่ขึ้นต้นด้วย U มาวางช่องล่าง</p>
-<label>LINE User ID ของเถ้าแก่<input id="owner" type="password" required pattern="U[0-9a-f]{32}" autocomplete="off"></label>
-<label class="ck" id="verify"><input type="checkbox" id="confirm"> ตรวจสอบแล้วว่าเป็น ID ของเถ้าแก่</label>
+<h2>ไลน์ที่รับยอด (คนเดียว)</h2>
+<p id="how">เพิ่มหนุ่มเซเว่นเป็นเพื่อน แล้วพิมพ์ <b>id</b> จากไลน์ที่จะให้รับยอด คัดลอกรหัสที่ขึ้นต้นด้วย U มาวางช่องล่าง</p>
+<label>รหัส U ของไลน์ที่รับยอด<input id="owner" type="password" required pattern="U[0-9a-f]{32}" autocomplete="off"></label>
+<label class="ck" id="verify"><input type="checkbox" id="confirm"> ยืนยันว่าจะส่งยอดเข้าไลน์นี้</label>
 <label class="ck"><input id="boot" type="checkbox"> เปิดแอปเองเมื่อเข้า Windows</label>
 <details><summary>ขั้นสูง • LINE และเวลาทำงาน</summary>
 <label>LINE Channel access token<input type="password" autocomplete="off" id="token"></label>
@@ -50,5 +51,6 @@
 <div class="two"><button class="gold">บันทึก</button><button type="button" id="back">กลับหน้ายอดขาย</button></div>
 </form>
 <p class="links"><button id="log">ดูไฟล์ log</button><button id="update"></button></p>
-<dialog id="confirmSend"><h2 id="toName"></h2><pre id="text"></pre><button id="cancel">ยกเลิก</button> <button class="gold" id="ok">ยืนยันส่ง</button></dialog>
+<dialog id="confirmSend"><h2 id="toName"></h2><p id="again"></p><pre id="text"></pre><button id="cancel">ยกเลิก</button> <button class="gold" id="ok">ยืนยันส่ง</button></dialog>
+<dialog id="confirmDel"><h2>ลบรายการนี้?</h2><p id="delText"></p><button id="delNo">ยกเลิก</button> <button class="gold" id="delYes">ลบ</button></dialog>
 </main><script src="app.js"></script></body></html>

@@ -25,7 +25,6 @@ input:not([type=checkbox]),select{width:100%;height:36px;border:1px solid #a98a8
 #history,#settings,#say{overflow:auto;overflow-wrap:anywhere}
 #history li{gap:12px}
 #history span:first-child{flex:none}
-#history span:last-child{text-align:right}
 #warning,.problem{color:#b3201c;font-weight:600}
 #info h2 label{font-size:17px;font-weight:700}
 #auto{appearance:none;width:40px;height:23px;background:#967c78;padding:3px;border-radius:15px;cursor:pointer}
@@ -36,7 +35,13 @@ input:not([type=checkbox]),select{width:100%;height:36px;border:1px solid #a98a8
 summary{cursor:pointer;font-weight:700;color:#b3201c;padding:6px 0}
 .grid{margin:8px 0;align-items:end}
 #update{margin-left:auto;color:#b3201c;font-weight:700}
-#confirmSend{border:1px solid #ffc93c;margin:auto;color:inherit;width:430px}
-#confirmSend::backdrop{background:#2a100e66}
+#confirmSend,#confirmDel{border:1px solid #ffc93c;margin:auto;color:inherit;width:430px}
+#confirmSend::backdrop,#confirmDel::backdrop{background:#2a100e66}
 #confirmSend pre{margin:10px 0 16px}
 #net{white-space:nowrap}
+#confirmDel{padding:14px;background:#fff4d6;border-radius:12px}
+#again{margin:0;color:#b3201c;font-weight:700}#again:empty{display:none}
+#connrow{display:flex;align-items:center;gap:10px;justify-content:space-between}#conn{font-weight:600}#conn.ok{color:#1d6b38}#conn.bad{color:#b3201c}
+#test{min-height:34px;padding:2px 12px;font-size:14px;flex:none}
+#history .del{border:0;min-height:26px;padding:0 6px;font-size:13px;text-decoration:underline;flex:none}
+#history li{align-items:center}#history span:nth-child(2){margin-left:auto;text-align:right}

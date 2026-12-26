@@ -39,7 +39,7 @@ class Auto {
   peek(k) { return this.s.days[k] || {}; }
   pending(now) {
     const today = key(now), end = addDays(today, -1); let k = addDays(today, -BACK_DAYS); if (this.c.since > k) k = this.c.since;
-    const out = []; for (; k <= end; k = addDays(k, 1)) if (!this.peek(k).done) out.push(k); return out;
+    const out = []; for (; k <= end; k = addDays(k, 1)) if (!this.peek(k).done && !this.peek(k).skip) out.push(k); return out;
   }
   tries(k, now) { return ((this.peek(k).tries || {})[key(now)]) || 0; }
   issue(d, now) {
@@ -71,6 +71,10 @@ class Auto {
     if (idleSec < c.idle*60) return none('รอเครื่องว่าง ' + c.idle + ' นาที');
     return { do:'pull', day:go, why:'' };
   }
+  // ลบรายการ: อัตโนมัติจะไม่แตะวันนี้อีก แต่กดดึงและส่งเองได้
+  remove(k) { if (!this.s.days[k]) return; this.s.days[k] = {skip:true}; this.save(); }
+  // ส่งเองอีกครั้งหลังคนยืนยันแล้ว: เริ่มงานใหม่ถึงผู้รับปัจจุบัน
+  again(k, msg) { delete this.s.days[k]; delete this.s.pause; this.pulled(k, msg); }
   pulled(k, msg) {
     const d = this.day(k);
     if (d.done || d.msg || d.job || d.keys || d.sent) throw Error('มีงานเดิมแล้ว ตรวจประวัติ');
@@ -111,6 +115,6 @@ class Auto {
     this.save();
     return d.error || '';
   }
-  prune(now) { const old = addDays(key(now), -40); for (const k of Object.keys(this.s.days)) if (k < old && this.peek(k).done && this.peek(k).done !== 'nosale') delete this.s.days[k]; }
+  prune(now) { const old = addDays(key(now), -40); for (const k of Object.keys(this.s.days)) if (k < old && (this.peek(k).skip || (this.peek(k).done && this.peek(k).done !== 'nosale'))) delete this.s.days[k]; }
 }
 module.exports = { Auto, key, addDays, thai, hm, money, idOk, message, cleanConfig, checkConfig, recipients };

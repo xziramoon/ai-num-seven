@@ -43,7 +43,7 @@ app.whenReady().then(async()=>{
     assert(state.history[0].problem);
     assert.equal(state.history.length,2);
     await run('window.seven.pull()');
-    assert.equal(await run('window.seven.preview()'),null);
+    assert((await run('window.seven.preview()')).again); // เตือนก่อนส่งซ้ำเสมอ
     assert.deepEqual(JSON.parse(fs.readFileSync(file('state.json'))),history);
   }
   assert.deepEqual(fs.readFileSync(file('line-token.bin')),sentinel);

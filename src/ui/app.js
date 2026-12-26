@@ -1,6 +1,6 @@
 'use strict';
 const api = window.seven, $ = id => document.getElementById(id);
-let state, ticket;
+let state, ticket, delKey;
 const say = text => $('say').textContent = text;
 const clock = m => [Math.floor(m/60), m%60].map(n=>String(n).padStart(2,'0')).join(':');
 function render(s) {
@@ -16,7 +16,9 @@ function render(s) {
   if ($('net').clientWidth && $('net').scrollWidth > $('net').clientWidth)
     $('net').style.fontSize = Math.floor(46 * $('net').clientWidth / $('net').scrollWidth)+'px';
   $('sub').textContent = s.last ? 'ก่อนลด '+s.last.goodsText+'  ส่วนลด '+s.last.discountText : '';
-  for (const id of ['auto','pull','ok']) $(id).disabled = s.busy;
+  $('conn').textContent = s.conn ? s.conn.text : s.cfg.owner && s.hasToken ? 'ยังไม่ได้ทดสอบ LINE' : 'ยังไม่ได้ตั้งค่า LINE';
+  $('conn').className = s.conn ? (s.conn.ok ? 'ok' : 'bad') : '';
+  for (const id of ['auto','pull','ok','test','delYes']) $(id).disabled = s.busy;
   $('copy').disabled = !s.last || s.busy;
   $('send').disabled = s.busy || !s.last?.available;
   $('update').textContent = 'v'+s.version+' • '+({ready:'ติดตั้งรุ่นใหม่',latest:'รุ่นล่าสุด',downloading:'กำลังดาวน์โหลด',error:'ลองอัปเดตใหม่'}[s.update.status] || 'ตรวจอัปเดต');
@@ -28,6 +30,10 @@ function render(s) {
       span.textContent = value;
       row.append(span);
     }
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'del'; del.textContent = 'ลบ'; del.setAttribute('aria-label','ลบรายการ '+h.day);
+    del.onclick = () => { delKey = h.key; $('delText').textContent = h.day+' • แอปจะไม่ส่งวันนี้อัตโนมัติอีก แต่ยังกดดึงและส่งเองได้'; $('confirmDel').showModal(); };
+    row.append(del);
     if (h.problem) row.className = 'problem';
     return row;
   }));
@@ -62,7 +68,7 @@ $('t-home').onclick = $('back').onclick = () => settings(false);
 $('auto').onchange = async () => {
   const auto = $('auto').checked;
   $('auto').checked = state.cfg.auto;
-  if (auto && (!state.cfg.owner || !state.hasToken)) { settings(true); say('บันทึกเถ้าแก่และ token แล้วกลับมาเปิดสวิตช์'); return; }
+  if (auto && (!state.cfg.owner || !state.hasToken)) { settings(true); say('บันทึกรหัส U และ token แล้วกลับมาเปิดสวิตช์'); return; }
   const r = await api.save({cfg:{...state.cfg, auto},boot:state.boot});
   if (r.error) say(r.error);
 };
@@ -74,14 +80,20 @@ $('settings').onsubmit = async e => {
   const r = await api.save({cfg,boot:$('boot').checked,token:$('token').value,confirmOwner:$('confirm').checked,confirmSettings:true});
   if (r.error) return say(r.error);
   settings(false);
-  say(cfg.auto ? 'บันทึกแล้ว' : 'บันทึกแล้ว • เปิดสวิตช์เมื่อต้องการส่งอัตโนมัติ');
+  if (r.retest) { say('บันทึกแล้ว กำลังส่งข้อความทดสอบ'); await test(); }
+  else say(cfg.auto ? 'บันทึกแล้ว' : 'บันทึกแล้ว • เปิดสวิตช์เมื่อต้องการส่งอัตโนมัติ');
 };
+async function test() { const r = await api.test(); if (r.error) say(r.error); }
+$('test').onclick = test;
+$('delNo').onclick = () => $('confirmDel').close();
+$('delYes').onclick = async () => { $('confirmDel').close(); const r = await api.remove(delKey); if (r.error) say(r.error); };
 $('pull').onclick = async () => { const r = await api.pull(); if (r.error) say(r.error); };
 $('send').onclick = async () => {
   ticket = await api.preview();
   if (!ticket) {settings(true); say('ตรวจผู้รับและ token ก่อนส่ง'); return;}
   $('text').textContent = ticket.text;
   $('toName').textContent = 'ส่งให้ '+ticket.to;
+  $('again').textContent = ticket.again;
   $('confirmSend').showModal();
 };
 $('cancel').onclick = () => $('confirmSend').close();
