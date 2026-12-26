@@ -1,36 +1,27 @@
-<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>ไอ้หนุ่มเซเว่น</title>
+<!doctype html><html lang="th"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'">
-<link rel="stylesheet" href="style.css"></head><body data-mood="idle">
-<aside><h1>ไอ้หนุ่มเซเว่น</h1><p id="say" aria-live="polite"></p><div id="hero"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 300" role="img" aria-label="ไอ้หนุ่มเซเว่น">
-<ellipse cx="120" cy="292" rx="84" ry="8" fill="#7a100d"/>
-<path d="M44 292q-2-84 34-98h84q36 14 34 98z" fill="#fff4dc"/><path d="M196 292q2-84-34-98h-14q30 30 26 98z" fill="#ecd9b4"/>
-<path d="M70 292v-58q0-8 8-8h84q8 0 8 8v58z" fill="#2f4858"/><path d="M84 228l-4-36M156 228l4-36" stroke="#2f4858" stroke-width="9"/><rect x="94" y="252" width="52" height="30" rx="5" fill="#243844"/><rect x="100" y="238" width="26" height="9" rx="2" fill="#ffc93c"/>
-<path d="M104 178h32v20q-16 14-32 0z" fill="#e8a87c"/>
-<path d="M92 192q28 22 56 0l6 10q-34 26-68 0z" fill="#ffc93c"/><path d="M118 210l-10 26 12-6 8 10 4-28z" fill="#eab021"/>
-<g id="head"><circle cx="62" cy="122" r="12" fill="#e8a87c"/><circle cx="178" cy="122" r="12" fill="#e8a87c"/>
-<path d="M64 104q0-52 56-52t56 52v22q0 58-56 58t-56-58z" fill="#f6bf95"/><path d="M176 104v22q0 58-56 58 38-10 40-60z" fill="#e8a87c"/>
-<path d="M58 112q-10-74 62-76 74 0 62 76l-10-2q2-22-10-32-12 14-34 14 6-6 6-12-20 16-52 14-14 0-14 16z" fill="#2b1a17"/><path d="M92 42q6-22 30-20-6 6-4 12 14-12 30-4-12 2-12 12z" fill="#2b1a17"/><path d="M84 52q20-12 44-10" stroke="#5a3a33" stroke-width="5" stroke-linecap="round" fill="none"/>
-<g id="brow" stroke="#2b1a17" stroke-width="5" stroke-linecap="round" fill="none"><path class="b1" d="M82 108q10-6 20-2"/><path class="b2" d="M138 106q10-4 20 2"/></g>
-<g class="eyes"><ellipse cx="94" cy="126" rx="7" ry="9" fill="#2b1a17"/><ellipse cx="146" cy="126" rx="7" ry="9" fill="#2b1a17"/><circle cx="97" cy="122" r="2.6" fill="#fff"/><circle cx="149" cy="122" r="2.6" fill="#fff"/></g>
-<g class="joy" stroke="#2b1a17" stroke-width="5" stroke-linecap="round" fill="none"><path d="M85 128q9-12 18 0"/><path d="M137 128q9-12 18 0"/></g>
-<circle cx="80" cy="146" r="8" fill="#ef8f73" opacity=".6"/><circle cx="160" cy="146" r="8" fill="#ef8f73" opacity=".6"/><path d="M120 132l-4 12h7" stroke="#cf8558" stroke-width="3" fill="none" stroke-linecap="round"/>
-<path class="m-idle" d="M106 156q14 11 28 0" stroke="#8d3a2b" stroke-width="4" stroke-linecap="round" fill="none"/><path class="m-happy" d="M102 153h36q-3 20-18 20t-18-20z" fill="#8d3a2b"/><path class="m-sad" d="M107 164q13-11 26 0" stroke="#8d3a2b" stroke-width="4" stroke-linecap="round" fill="none"/><ellipse class="m-work" cx="120" cy="159" rx="6" ry="5" fill="#8d3a2b"/>
-<path class="sweat" d="M176 84q12 16 0 20-12-4 0-20z" fill="#9ad7ee"/></g>
-</svg></div></aside>
+<title>ไอ้หนุ่มเซเว่น</title><link rel="stylesheet" href="style.css"></head>
+<body><header><img src="icon.png" width="44" alt=""><strong>ไอ้หนุ่มเซเว่น</strong><button id="nav">ตั้งค่า</button></header>
 <main>
-<nav role="tablist"><button role="tab" id="t-home" aria-controls="home" aria-selected="true">ยอดขาย</button><button role="tab" id="t-set" aria-controls="set" aria-selected="false">ตั้งเวลาและ LINE</button></nav>
-<section id="home" role="tabpanel" aria-labelledby="t-home">
-<p id="day">ยังไม่ได้ดึงยอด</p><p id="net">–</p><p id="sub"></p>
-<div class="two"><button id="yes" class="gold">ดึงยอดเมื่อวาน</button><button id="today">ดึงยอดวันนี้</button><button id="copy" disabled>คัดลอกข้อความ</button><button id="send" disabled>ส่งเข้า LINE</button></div>
-<div id="confirm" hidden><pre id="pv"></pre><p id="pvto"></p><div class="two"><button id="sendok" class="gold">ส่งเลย</button><button id="sendno">ยกเลิก</button></div></div>
-<div id="info"><h2>ส่งอัตโนมัติ</h2><p id="autotxt"></p><ul id="hist"></ul></div>
-<p class="links"><button id="folder">เปิดโฟลเดอร์ภาพรายงาน</button><button id="log">ดูไฟล์ log</button><button id="upd"></button></p>
-</section>
-<section id="set" role="tabpanel" aria-labelledby="t-set" hidden><form id="f">
-<label class="ck"><input type="checkbox" id="auto">ดึงยอดและส่งเข้า LINE เองทุกวัน</label><label class="ck"><input type="checkbox" id="boot">เปิดแอปเองเมื่อเข้า Windows</label>
-<div class="grid"><label>เริ่มได้ตั้งแต่<input type="time" id="from" required></label><label>ไม่เกิน<input type="time" id="to" required></label><label>รอเครื่องว่าง (นาที)<input type="number" id="idle" min="1" max="60" required></label><label>ส่งยอดของ<select id="daysel"><option value="yesterday">เมื่อวาน (เต็มวัน)</option><option value="today">วันนี้ (ถึงตอนดึง)</option></select></label></div>
-<label><span id="toklab">LINE Channel access token</span><input type="password" id="token" autocomplete="off"></label>
-<p id="how">หารหัสที่ขึ้นต้นด้วย U: เพิ่มหนุ่มเซเว่นเป็นเพื่อน แล้วพิมพ์ <b>id</b> ในแชต บอทจะตอบรหัสของคนนั้น คัดลอกมาวางช่องล่าง</p><label class="ck"><input type="checkbox" id="toBoss">ส่งให้ Boss</label><input id="boss" aria-label="User ID ของ Boss" placeholder="User ID ของ Boss ขึ้นต้นด้วย U" spellcheck="false">
-<label class="ck"><input type="checkbox" id="toOwner">ส่งให้เถ้าแก่</label><input id="owner" aria-label="User ID ของเถ้าแก่" placeholder="User ID ของเถ้าแก่ ขึ้นต้นด้วย U" spellcheck="false">
-<p id="msg" role="status"></p><div class="three"><button class="gold">บันทึก</button><button type="button" id="check">เช็ก LINE</button><button type="button" id="test">ส่งทดสอบ</button></div></form></section>
+<div id="warning" role="alert"></div>
+<section id="home">
+<article><label class="row">ส่งยอดเมื่อวานให้เถ้าแก่อัตโนมัติ<input type="checkbox" role="switch" id="auto"></label>
+<div id="plan"></div></article>
+<article><small id="day">ยอดเมื่อวาน</small><h1 id="net">—</h1>
+<div class="row"><button id="pull" class="primary">ดึงยอดใหม่</button><button id="folder">ดูภาพรายงาน</button><button id="copy">คัดลอก</button><button id="send">ตรวจและส่ง</button></div>
+</article><h2>ประวัติและงานค้าง</h2><div id="history"></div></section>
+<form hidden id="settings">
+<h2>ผู้รับยอด • เถ้าแก่คนเดียว</h2>
+<label>LINE User ID ส่วนตัว (พิมพ์ id ในแชตบอต)<input id="owner" type="password" required pattern="U[0-9a-f]{32}" autocomplete="off"></label>
+<label id="verify"><input type="checkbox" id="confirm"> ตรวจสอบแล้วว่าเป็น ID ของเถ้าแก่</label>
+<label><input id="boot" type="checkbox"> เปิดพร้อม Windows</label>
+<details><summary>ขั้นสูง • LINE และเวลาทำงาน</summary>
+<label>LINE token<input type="password" autocomplete="off" id="token"></label>
+<button type="button" id="check">ตรวจการเชื่อมต่อ</button>
+<div class="row"><label>เริ่ม<input type="time" id="from" required></label><label>สิ้นสุด<input type="time" id="to" required></label><label>ว่าง (นาที)<input type="number" min="1" max="60" id="idle" required></label></div>
+</details>
+<button class="primary">บันทึก</button> <button type="button" id="log">เปิดบันทึก</button> <button type="button" id="update"></button>
+</form>
+<footer role="status" id="status"></footer>
+<dialog id="confirmSend"><h2 id="toName"></h2><pre id="text"></pre><button id="cancel">ยกเลิก</button> <button class="primary" id="ok">ยืนยันส่ง</button></dialog>
 </main><script src="app.js"></script></body></html>

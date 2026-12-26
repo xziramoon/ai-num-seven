@@ -2,21 +2,77 @@
 const assert = require('assert'), http = require('http'), os = require('os'), path = require('path'), fs = require('fs');
 const { Auto, message, cleanConfig, checkConfig } = require('../src/auto'); const { push, check } = require('../src/line'); const { pull } = require('../src/puller'); const store = require('../src/store');
 const B = 'U' + 'a'.repeat(32), O = 'U' + 'b'.repeat(32), t = (d, h, m) => new Date(2026, 11, d, h, m);
-const mk = (o = {}, s = {}) => new Auto(cleanConfig({ auto: true, boss: B, owner: O, since: '2026-12-23', ...o }), s);
+const mk = (o = {}, s = {}) => new Auto(cleanConfig({ auto: true, schema: 2, owner: O, since: '2026-12-23', ...o }), s);
 const D = '2026-12-23', ok = async () => ({ ok: true }), net = async () => ({ ok: false, retry: true, error: 'net' });
 let n = 0; const T = async (name, f) => { await f(); n++; console.log('ok  ' + name); };
 (async () => {
   await T('ช่วงเวลา เครื่องว่าง token', () => { const a = mk(); assert.equal(a.next(t(24, 7, 0), 999, true).do, 'none'); assert.equal(a.next(t(24, 8, 0), 60, true).do, 'none'); assert.deepEqual(a.next(t(24, 8, 0), 300, true), { do: 'pull', day: D, why: '' }); assert.equal(a.next(t(24, 8, 0), 999, false).do, 'none'); assert.equal(a.next(t(24, 20, 0), 999, true).do, 'none'); });
   await T('คนใช้เครื่องอยู่ รอแล้วลองใหม่ ไม่นับครั้ง', () => { const a = mk(); a.pullFailed(D, t(24, 8, 0), 'user', 'x'); assert.equal(a.next(t(24, 8, 1), 999, true).do, 'none'); assert.equal(a.next(t(24, 8, 3), 999, true).do, 'pull'); assert.equal(a.tries(D, t(24, 8, 3)), 0); });
   await T('เน็ตหลุดแล้วแอปดับ ใช้รหัสเดิมส่งต่อ ไม่ส่งซ้ำ', async () => { let saved; const keys = []; const a = new Auto(mk().c, {}, (s) => { saved = JSON.stringify(s); }); a.pulled(D, 'm'); await a.send(D, t(24, 8, 0), async (to, m, k) => { keys.push(k); return net(); }); assert.equal(a.next(t(24, 8, 1), 0, true).do, 'none'); const b = new Auto(a.c, JSON.parse(saved)); assert.equal(b.next(t(24, 8, 6), 0, true).do, 'send'); await b.send(D, t(24, 8, 6), async (to, m, k) => { keys.push(k); return { ok: true }; }); assert.equal(keys[0], keys[1]); assert.equal(b.next(t(24, 9, 0), 999, true).do, 'none'); assert.equal(b.next(t(25, 8, 0), 999, true).day, '2026-12-24'); });
-  await T('ส่งได้คนเดียว รอบหน้าส่งเฉพาะคนที่ขาด', async () => { const a = mk({ toOwner: true }), c = []; a.pulled(D, 'm'); await a.send(D, t(24, 8, 0), async (to) => { c.push(to[1]); return to === B ? ok() : net(); }); await a.send(D, t(24, 8, 6), async (to) => { c.push(to[1]); return ok(); }); assert.equal(c.join(''), 'abb'); });
-  await T('พลาด 3 ครั้ง แจ้ง Boss ครั้งเดียว พรุ่งนี้ลองใหม่', () => { const a = mk(); for (let i = 0; i < 3; i++) { const x = t(24, 8, 11 * i); assert.equal(a.next(x, 999, true).do, 'pull'); a.pullFailed(D, x, 'stop', 'เมนูหาย'); } assert.equal(a.next(t(24, 9, 0), 0, true).do, 'alert'); assert.match(a.alertText(t(24, 9, 0)), /เมนูหาย/); a.alerted(t(24, 9, 0), { ok: true }); assert.equal(a.next(t(24, 10, 0), 999, true).do, 'none'); assert.equal(a.next(t(25, 8, 0), 999, true).do, 'pull'); });
-  await T('POS ปิดทั้งวัน แจ้งก่อนหมดเวลา', () => { const a = mk(); for (let i = 0; i < 30; i++) a.pullFailed(D, t(24, 8, 3 * i), 'notready', 'ปิด'); assert.equal(a.next(t(24, 12, 0), 999, true).do, 'pull'); assert.equal(a.next(t(24, 19, 51), 0, true).do, 'alert'); });
-  await T('ร้านปิด ไม่มียอด ข้ามวันนั้น', () => { const a = mk(); assert.equal(a.pullFailed(D, t(24, 8, 0), 'nosale', 'x'), false); assert.equal(a.pullFailed(D, t(24, 8, 11), 'nosale', 'x'), true); assert.equal(a.next(t(24, 8, 30), 999, true).do, 'none'); });
-  await T('ปิดคอมหลายวัน ส่งย้อนหลังเก่าสุดก่อน ไม่เกิน 7 วัน', () => { const a = mk(); assert.equal(a.next(t(27, 8, 0), 999, true).day, D); assert.equal(a.pending(new Date(2027, 0, 20)).length, 7); });
-  await T('โหมดยอดวันนี้', () => { const a = mk({ day: 'today', from: 1080, to: 1260, since: '2026-12-24' }); assert.equal(a.next(t(24, 18, 5), 999, true).day, '2026-12-24'); assert.equal(a.next(t(25, 18, 5), 999, true).day, '2026-12-24'); });
+  await T('owner migration', () => {
+    for (const old of [{boss:B}, {boss:B,owner:O,toBoss:true,toOwner:true}, {owner:O,toOwner:false}]) {
+      const c = cleanConfig({...old,auto:true});
+      assert(!c.owner && !c.auto);
+    }
+    assert(mk({toBoss:false,toOwner:true,schema:undefined}).c.auto);
+    assert.equal(mk({day:'today'}).c.day,'yesterday');
+    assert.equal(mk({day:'today'}).pending(t(24,8,0)).join(),D);
+  });
+  await T('mixed failures never close day', () => {
+    const a=mk();
+    for (const kind of ['stop','nosale','nosale']) a.pullFailed(D,t(24,8,0),kind,'x');
+    assert(!a.peek(D).done);
+    assert.equal(a.next(t(24,9,0),999,true).do,'none');
+    assert.equal(a.next(t(25,9,0),999,true).day,D);
+  });
+  await T('recipient change and expiry', async () => {
+    const a=mk();
+    a.pulled(D,'zero');
+    let calls=0;
+    const mock=async to=>{calls++; assert.equal(to,O);return net();};
+    await a.send(D,t(24,8,0),mock);
+    a.c.owner=B;
+    await a.send(D,t(24,9,0),mock);
+    a.c.owner=O;
+    await a.send(D,t(25,8,0),mock);
+    assert.equal(calls,1);
+    assert.throws(()=>a.pulled(D,'new'));
+    assert.equal(a.next(t(25,8,0),999,true).day,'2026-12-24');
+  });
+  await T('permanent error allows pulls, no send outside hours',async()=>{
+    const a=mk();
+    a.pulled(D,'m');
+    assert.equal(a.next(t(24,21,0),999,true).do,'none');
+    await a.send(D,t(24,8,0),async()=>({ok:false,retry:false,error:'401'}));
+    assert.equal(a.next(t(24,9,0),999,true).do,'none');
+    assert.equal(a.next(t(25,9,0),999,true).do,'pull');
+    assert.equal(mk().pending(new Date(2027,0,20)).length,7);
+  });
+  await T('legacy job held; repeated uncertain responses capped',async()=>{
+    const a=mk();
+    a.day(D).msg='old';
+    assert.equal(a.next(t(24,8,0),999,true).do,'none');
+    const b=mk();
+    b.pulled(D,'x');
+    for(let i=0;i<4;i++) await b.send(D,t(24,8,6*i),net);
+    assert.equal(b.peek(D).job.count,3);
+    assert(b.peek(D).job.hold);
+  });
+  await T('confirmed numeric zero, reboot after interrupted third attempt', async()=>{
+    const a=mk();
+    const msg=message({date:D,net:0,goods:0,discount:0},t(24,8,0),false);
+    assert.match(msg,/0\.00/);
+    a.pulled(D,msg);
+    const job=a.day(D).job;
+    job.start=+t(24,8,0);
+    job.count=3;
+    assert.equal(a.next(t(24,9,0),999,true).do,'none');
+    let pushed=false;
+    await a.send(D,t(24,9,0),async()=>{pushed=true;return ok();});
+    assert(!pushed);
+  });
   await T('ข้อความ', () => assert.equal(message({ date: D, net: 12345, goods: 12500, discount: 155 }, t(24, 8, 30), false), 'ยอดขายวันพุธที่ 23 ธ.ค. 2569\nสุทธิ 12,345.00 บาท\nก่อนลด 12,500.00 / ส่วนลด 155.00\nดึงข้อมูลเมื่อ 24/12/2569 08:30 น.'));
-  await T('ตรวจค่าตั้ง', () => { const c = (o) => checkConfig(cleanConfig({ auto: true, boss: B, ...o }), true); assert.equal(c({}), ''); assert.ok(c({ boss: 'abc' })); assert.ok(c({ toOwner: true })); assert.ok(c({ from: 600, to: 610 })); assert.ok(c({ boss: '' })); assert.ok(checkConfig(cleanConfig({ auto: true, boss: B }), false)); });
+  await T('ตรวจค่าตั้ง', () => { const c = (o) => checkConfig(cleanConfig({ schema:2, auto:true, owner:O, ...o }), true); assert.equal(c({}), ''); assert.ok(c({ owner: 'abc' })); assert.ok(c({ owner:'C'+'b'.repeat(32) })); assert.ok(c({ from: 600, to: 610 })); assert.ok(c({ owner: '' })); assert.ok(checkConfig(cleanConfig({ auto: true, boss: B }), false)); });
   await T('LINE จำลอง', async () => { let code = 200, got; const s = http.createServer((q, r) => { let b = ''; q.on('data', (d) => (b += d)); q.on('end', () => { got = { url: q.url, h: q.headers, b: JSON.parse(b) }; r.statusCode = code; r.end('{}'); }); }); await new Promise((r) => s.listen(0, '127.0.0.1', r)); const api = 'http://127.0.0.1:' + s.address().port, go = () => push('tok', B, 'ยอด "1"\nสอง', 'k1', { api }); assert.ok((await go()).ok); assert.equal(got.url, '/v2/bot/message/push'); assert.equal(got.h.authorization, 'Bearer tok'); assert.equal(got.h['x-line-retry-key'], 'k1'); assert.equal(got.b.messages[0].text, 'ยอด "1"\nสอง'); for (const [c, o, r] of [[409, true, false], [401, false, false], [400, false, false], [429, false, true], [500, false, true]]) { code = c; const x = await go(); assert.deepEqual([x.ok, x.retry], [o, r]); } s.closeAllConnections(); s.close(); assert.equal((await go()).retry, true); });
   await T('เช็กการเชื่อมต่อ LINE บอกจุดที่ติด', async () => {
     const run = async (o) => { const seen = [], r = await check('tok', { fetchFn: async (u, q) => { const p = u.split('/v2/bot/')[1]; seen.push(q.method + ' ' + p); if (o.down) throw new Error('x'); const [s, b] = { info: o.info || [200, { displayName: 'หนุ่ม' }], 'channel/webhook/endpoint': o.hook || [200, { endpoint: 'https://a.test/', active: true }], 'channel/webhook/test': o.test || [200, { success: true, statusCode: 200 }] }[p]; return { status: s, json: async () => b }; } }); return { ...r, seen }; };

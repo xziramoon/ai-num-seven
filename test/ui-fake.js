@@ -1,0 +1,37 @@
+'use strict';
+// Run only with Electron. The app creates a disposable fake profile before ready.
+process.env.SEVEN_FAKE = 'sequence';
+const {app,BrowserWindow} = require('electron');
+const assert = require('node:assert/strict');
+require('../src/main');
+app.whenReady().then(async()=>{
+  const win = BrowserWindow.getAllWindows()[0];
+  const run = js => win.webContents.executeJavaScript(js);
+  async function wait(expr) {
+    for(let i=0;i<100;i++) {
+      if (await run(expr)) return;
+      await new Promise(r=>setTimeout(r,100));
+    }
+    throw Error('timeout '+expr);
+  }
+  await wait("document.querySelector('#plan')?.textContent");
+  await run("document.getElementById('nav').click()");
+  assert(await run("!$('settings').hidden && $('from').value==='07:30' && $('to').value==='20:00' && $('idle').value==='5'"));
+  await run("$('owner').value='U'+'a'.repeat(32); $('owner').oninput(); $('confirm').checked=true; $('token').value='x'.repeat(30); $('settings').requestSubmit()");
+  await wait("$('settings').hidden && state.hasToken");
+  await run("$('pull').click()");
+  await wait("!$('send').disabled && $('net').textContent.includes('12,345')");
+  await run("$('send').click()");
+  await wait("$('confirmSend').open");
+  await run("$('ok').click()");
+  await wait("state.history.length===1 && $('send').disabled && !state.busy");
+  await run("$('auto').click()");
+  await wait("state.cfg.auto");
+  await run("$('auto').click()");
+  await wait("!state.cfg.auto");
+  await run("$('pull').click()");
+  await wait("state.live.mood==='sad' && !state.busy");
+  assert(await run("!state.last && $('copy').disabled && $('send').disabled"));
+  console.log('PASS fake UI');
+  app.exit(0);
+}).catch(e=>{ console.error(e); app.exit(1); });
