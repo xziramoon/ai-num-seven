@@ -1,34 +1,44 @@
 'use strict';
 const api = window.seven, $ = id => document.getElementById(id);
 let state, ticket;
-const say = text => $('status').textContent = text;
+const say = text => $('say').textContent = text;
 const clock = m => [Math.floor(m/60), m%60].map(n=>String(n).padStart(2,'0')).join(':');
 function render(s) {
   const old = state;
   state = s;
+  document.body.dataset.mood = s.live.mood;
   $('auto').checked = s.cfg.auto;
   $('warning').textContent = s.warning;
   $('plan').textContent = s.range + ' น. • ' + s.plan;
-  $('day').textContent = s.last?.dayText || 'ยอดเมื่อวาน';
-  $('net').textContent = s.last ? s.last.netText + ' บาท' : '—';
+  $('day').textContent = s.last ? 'ยอดขาย'+s.last.dayText : 'ยังไม่ได้ดึงยอด';
+  $('net').textContent = s.last?.netText || '–';
+  $('net').style.fontSize = '';
+  if ($('net').clientWidth && $('net').scrollWidth > $('net').clientWidth)
+    $('net').style.fontSize = Math.floor(46 * $('net').clientWidth / $('net').scrollWidth)+'px';
+  $('sub').textContent = s.last ? 'ก่อนลด '+s.last.goodsText+'  ส่วนลด '+s.last.discountText : '';
   for (const id of ['auto','pull','ok']) $(id).disabled = s.busy;
   $('copy').disabled = !s.last || s.busy;
   $('send').disabled = s.busy || !s.last?.available;
   $('update').textContent = 'v'+s.version+' • '+({ready:'ติดตั้งรุ่นใหม่',latest:'รุ่นล่าสุด',downloading:'กำลังดาวน์โหลด',error:'ลองอัปเดตใหม่'}[s.update.status] || 'ตรวจอัปเดต');
   $('update').disabled = s.update.status === 'dev';
   $('history').replaceChildren(...s.history.map(h=>{
-    const row = document.createElement('div');
-    row.textContent = h.day + ' • ' + h.note;
+    const row = document.createElement('li');
+    for (const value of [h.day,h.note]) {
+      const span = document.createElement('span');
+      span.textContent = value;
+      row.append(span);
+    }
     if (h.problem) row.className = 'problem';
     return row;
   }));
   if (!s.history.length) $('history').textContent = 'ยังไม่มีประวัติ';
-  if (!old || old.live.text !== s.live.text) say(s.live.text || 'พร้อมใช้งาน');
+  if (!old || old.live.text !== s.live.text) say(s.live.text || (s.cfg.auto ? s.plan+' ครับ' : 'สวัสดีครับ เปิด Sea & Hill แล้วล็อกอินไว้ จากนั้นกดดึงยอดได้เลย'));
 }
 function settings(open) {
   $('settings').hidden = !open;
   $('home').hidden = open;
-  $('nav').textContent = open ? 'กลับหน้าหลัก' : 'ตั้งค่า';
+  $('nav').setAttribute('aria-selected',String(open));
+  $('t-home').setAttribute('aria-selected',String(!open));
   $('token').value = '';
   if (!open) return;
   const c = state.cfg;
@@ -47,7 +57,8 @@ $('owner').oninput = () => {
   $('confirm').checked = false;
   $('confirm').required = !$('verify').hidden;
 };
-$('nav').onclick = () => settings($('settings').hidden);
+$('nav').onclick = () => { if ($('settings').hidden) settings(true); };
+$('t-home').onclick = $('back').onclick = () => settings(false);
 $('auto').onchange = async () => {
   const auto = $('auto').checked;
   $('auto').checked = state.cfg.auto;

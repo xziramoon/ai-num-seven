@@ -38,7 +38,7 @@ function state() {
     warning:storageFault ? 'ข้อมูลสถานะเสีย ระงับส่ง ให้ผู้ดูแลตรวจสอบ' :
       !c.owner ? 'ต้องยืนยันเถ้าแก่ในหน้าตั้งค่าก่อนส่ง' : auto.s.pause ||
       (history.some(x=>x.problem) ? 'มีรายการต้องตรวจสอบ ดูประวัติด้านล่าง' : ''),
-    last:last && {dayText:thai(last.date),netText:money(last.net),
+    last:last && {dayText:thai(last.date),netText:money(last.net),goodsText:money(last.goods),discountText:money(last.discount),
       available:last.date === yesterday() && !auto.peek(last.date).done && !auto.peek(last.date).msg && !auto.issue(auto.peek(last.date), now) && !auto.s.pause && !storageFault},
     plan:plan.why || 'กำลังจะทำงาน', range:hm(c.from)+'–'+hm(c.to) };
 }
