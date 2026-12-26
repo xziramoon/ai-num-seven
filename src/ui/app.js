@@ -85,12 +85,22 @@ $('settings').onsubmit = async e => {
 };
 async function test() { const r = await api.test(); if (r.error) say(r.error); }
 $('test').onclick = test;
+$('friend').onclick = async () => {
+  $('friend').disabled = true; const r = await api.friend(); $('friend').disabled = false;
+  if (r.error) return say(r.error);
+  $('friendName').textContent = 'เพิ่มเพื่อน '+r.name+' ('+r.id+')';
+  const ns = 'http://www.w3.org/2000/svg', p = document.createElementNS(ns,'path');
+  $('qr').setAttribute('viewBox', `-4 -4 ${r.n+8} ${r.n+8}`); $('qr').setAttribute('shape-rendering','crispEdges'); p.setAttribute('d', r.path); $('qr').replaceChildren(p);
+  $('friendBox').showModal();
+};
+$('friendOk').onclick = () => $('friendBox').close();
 $('delNo').onclick = () => $('confirmDel').close();
 $('delYes').onclick = async () => { $('confirmDel').close(); const r = await api.remove(delKey); if (r.error) say(r.error); };
 $('pull').onclick = async () => { const r = await api.pull(); if (r.error) say(r.error); };
 $('send').onclick = async () => {
   ticket = await api.preview();
   if (!ticket) {settings(true); say('ตรวจผู้รับและ token ก่อนส่ง'); return;}
+  if (!ticket.again) { const r = await api.send(ticket.id); if (r.error) say(r.error); return; } // ถามเฉพาะตอนจะส่งซ้ำ
   $('text').textContent = ticket.text;
   $('toName').textContent = 'ส่งให้ '+ticket.to;
   $('again').textContent = ticket.again;

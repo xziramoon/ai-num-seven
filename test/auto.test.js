@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('assert'), http = require('http'), os = require('os'), path = require('path'), fs = require('fs');
-const { Auto, message, cleanConfig, checkConfig } = require('../src/auto'); const { push, check, who } = require('../src/line'); const { pull } = require('../src/puller'); const store = require('../src/store');
+const { Auto, message, cleanConfig, checkConfig } = require('../src/auto'); const { push, check, who, bot } = require('../src/line'); const { pull } = require('../src/puller'); const store = require('../src/store');
 const B = 'U' + 'a'.repeat(32), O = 'U' + 'b'.repeat(32), t = (d, h, m) => new Date(2026, 11, d, h, m);
 const mk = (o = {}, s = {}) => new Auto(cleanConfig({ auto: true, schema: 2, owner: O, since: '2026-12-23', ...o }), s);
 const D = '2026-12-23', ok = async () => ({ ok: true }), net = async () => ({ ok: false, retry: true, error: 'net' });
@@ -55,6 +55,13 @@ let n = 0; const T = async (name, f) => { await f(); n++; console.log('ok  ' + n
     a.remove(D); assert.equal(a.next(t(24, 9, 0), 999, true).do, 'none'); assert(!a.pending(t(24, 9, 0)).includes(D));
     a.again(D, 'm'); await a.send(D, t(24, 9, 1), p); assert.equal(to.length, 3);
     const b = mk(); b.pullFailed(D, t(24, 8, 0), 'nosale', 'x'); b.remove(D); assert.equal(b.next(t(24, 9, 0), 999, true).do, 'none'); b.prune(new Date(2027, 1, 20)); assert(!b.s.days[D]);
+  });
+  await T('ดึงเสร็จส่งเลย ไม่ส่งซ้ำไลน์เดิม', async () => {
+    const now = t(24, 8, 0), a = mk(); assert.equal(a.manual(D, now), 'new'); a.pullFailed(D, now, 'stop', 'x'); assert.equal(a.manual(D, now), 'new');
+    a.again(D, 'm'); await a.send(D, now, net); assert.equal(a.manual(D, t(24, 8, 10)), 'retry'); assert.equal(a.manual(D, t(26, 8, 0)), 'ask');
+    await a.send(D, t(24, 8, 10), ok); assert.equal(a.manual(D, now), 'sent'); a.c.owner = B; assert.equal(a.manual(D, now), 'new'); a.remove(D); assert.equal(a.manual(D, now), 'new');
+    const b = mk({}, { days: { [D]: { done: 'sent' } } }); assert.equal(b.manual(D, now), 'sent'); b.s.days[D] = { msg: 'x', keys: {} }; assert.equal(b.manual(D, now), 'ask');
+    const f = (s, o) => ({ fetchFn: async () => ({ status: s, json: async () => o }) }); assert.equal((await bot('t', f(200, { basicId: '@abc1', displayName: 'n' }))).url, 'https://line.me/R/ti/p/%40abc1'); assert((await bot('t', f(401, {}))).error); assert((await bot('t', f(200, {}))).error);
   });
   await T('ชื่อผู้รับจาก LINE', async () => { const f = (s, o = {}) => async (u) => { assert(u.endsWith('/v2/bot/profile/' + O)); return { status: s, json: async () => o }; }; assert.equal((await who('t', O, { fetchFn: f(200, { displayName: 'ร้าน' }) })).name, 'ร้าน'); assert.match((await who('t', O, { fetchFn: f(404) })).error, /เพิ่ม/); assert.match((await who('t', O, { fetchFn: async () => { throw 1; } })).error, /เน็ต/); });
   await T('legacy job held; repeated uncertain responses capped',async()=>{

@@ -25,8 +25,8 @@
 <section id="home" role="tabpanel" aria-labelledby="t-home">
 <p id="day">ยังไม่ได้ดึงยอด</p><p id="net">–</p><p id="sub"></p>
 <div class="two">
-<button id="pull" class="gold">ดึงยอดเมื่อวานใหม่</button><button id="folder">ดูภาพรายงาน</button>
-<button id="copy" disabled>คัดลอกข้อความ</button><button id="send" disabled>ส่งเข้า LINE</button>
+<button id="pull" class="gold">ดึงยอดเมื่อวานและส่ง</button><button id="folder">ดูภาพรายงาน</button>
+<button id="copy" disabled>คัดลอกข้อความ</button><button id="send" disabled>ส่งเข้า LINE อีกครั้ง</button>
 </div>
 <div id="info">
 <h2><label class="ck"><input type="checkbox" role="switch" id="auto">ส่งยอดเมื่อวานเข้า LINE อัตโนมัติ</label></h2>
@@ -37,7 +37,7 @@
 </section>
 <form hidden id="settings" role="tabpanel" aria-labelledby="nav">
 <h2>ไลน์ที่รับยอด (คนเดียว)</h2>
-<p id="how">เพิ่มหนุ่มเซเว่นเป็นเพื่อน แล้วพิมพ์ <b>id</b> จากไลน์ที่จะให้รับยอด คัดลอกรหัสที่ขึ้นต้นด้วย U มาวางช่องล่าง</p>
+<div id="howrow"><p id="how">เพิ่มหนุ่มเซเว่นเป็นเพื่อนจากไลน์ที่จะให้รับยอด พิมพ์ <b>id</b> ในแชต แล้วเอารหัสที่ขึ้นต้นด้วย U มาวางช่องล่าง</p><button type="button" id="friend">เพิ่มเพื่อน</button></div>
 <label>รหัส U ของไลน์ที่รับยอด<input id="owner" type="password" required pattern="U[0-9a-f]{32}" autocomplete="off"></label>
 <label class="ck" id="verify"><input type="checkbox" id="confirm"> ยืนยันว่าจะส่งยอดเข้าไลน์นี้</label>
 <label class="ck"><input id="boot" type="checkbox"> เปิดแอปเองเมื่อเข้า Windows</label>
@@ -52,5 +52,6 @@
 </form>
 <p class="links"><button id="log">ดูไฟล์ log</button><button id="update"></button></p>
 <dialog id="confirmSend"><h2 id="toName"></h2><p id="again"></p><pre id="text"></pre><button id="cancel">ยกเลิก</button> <button class="gold" id="ok">ยืนยันส่ง</button></dialog>
+<dialog id="friendBox"><h2 id="friendName"></h2><svg id="qr" role="img" aria-label="QR เพิ่มเพื่อน"></svg><ol><li>ใช้ไลน์ที่จะให้รับยอด สแกน QR นี้แล้วกดเพิ่มเพื่อน</li><li>พิมพ์ <b>id</b> ในแชต บอทจะตอบรหัส U</li><li>เอารหัส U มาวางในช่อง แล้วกดบันทึก</li></ol><button id="friendOk" class="gold">ปิด</button></dialog>
 <dialog id="confirmDel"><h2>ลบรายการนี้?</h2><p id="delText"></p><button id="delNo">ยกเลิก</button> <button class="gold" id="delYes">ลบ</button></dialog>
 </main><script src="app.js"></script></body></html>

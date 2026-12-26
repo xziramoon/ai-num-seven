@@ -19,11 +19,10 @@ app.whenReady().then(async()=>{
   assert(await run("!$('settings').hidden && $('from').value==='07:30' && $('to').value==='20:00' && $('idle').value==='5'"));
   await run("$('owner').value='U'+'a'.repeat(32); $('owner').oninput(); $('confirm').checked=true; $('token').value='x'.repeat(30); $('settings').requestSubmit()");
   await wait("$('settings').hidden && state.hasToken && !state.busy && $('conn').className==='ok'"); // บันทึกแล้วส่งทดสอบเอง
-  await run("$('pull').click()");
+  await run("$('friend').click()");
+  await wait("$('friendBox').open && document.querySelector('#qr path')");
+  await run("$('friendOk').click(); $('pull').click()");
   await wait("!$('send').disabled && $('net').textContent.includes('12,345')");
-  await run("$('send').click()");
-  await wait("$('confirmSend').open");
-  await run("$('ok').click()");
   await wait("state.history.length===1 && !state.busy && $('conn').className==='ok'");
   await run("$('send').click()"); // ส่งซ้ำได้ แต่ต้องเตือน
   await wait("$('confirmSend').open && $('again').textContent.includes('เคยส่ง')");

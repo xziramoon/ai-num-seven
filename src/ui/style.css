@@ -35,10 +35,12 @@ input:not([type=checkbox]),select{width:100%;height:36px;border:1px solid #a98a8
 summary{cursor:pointer;font-weight:700;color:#b3201c;padding:6px 0}
 .grid{margin:8px 0;align-items:end}
 #update{margin-left:auto;color:#b3201c;font-weight:700}
-#confirmSend,#confirmDel{border:1px solid #ffc93c;margin:auto;color:inherit;width:430px}
-#confirmSend::backdrop,#confirmDel::backdrop{background:#2a100e66}
+#confirmSend,#confirmDel,#friendBox{border:1px solid #ffc93c;margin:auto;color:inherit;width:430px}
+#confirmSend::backdrop,#confirmDel::backdrop,#friendBox::backdrop{background:#2a100e66}
 #confirmSend pre{margin:10px 0 16px}
 #net{white-space:nowrap}
+#howrow{display:flex;gap:12px;align-items:center}#friend{flex:none;min-height:38px}
+#friendBox{padding:18px;text-align:center;background:#fff;border-radius:12px}#friendBox ol{text-align:left;margin:12px 0;padding-left:22px}#qr{width:240px;height:240px;margin-top:8px}
 #confirmDel{padding:14px;background:#fff4d6;border-radius:12px}
 #again{margin:0;color:#b3201c;font-weight:700}#again:empty{display:none}
 #connrow{display:flex;align-items:center;gap:10px;justify-content:space-between}#conn{font-weight:600}#conn.ok{color:#1d6b38}#conn.bad{color:#b3201c}

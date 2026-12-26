@@ -39,4 +39,13 @@ async function who(token, to, { api = API, fetchFn = fetch, timeoutMs = 20000 } 
     return { ok: false, name: '', error: { 400: 'รหัส U ไม่ถูกต้อง', 401: 'token ไม่ถูกต้องหรือหมดอายุ', 404: 'ไลน์นี้ยังไม่ได้เพิ่มหนุ่มเซเว่นเป็นเพื่อน หรือรหัส U ผิด' }[r.status] || 'LINE ตอบ ' + r.status };
   } catch (e) { return { ok: false, name: '', error: 'ต่อ LINE ไม่ได้ (เน็ตอาจหลุด)' }; }
 }
-module.exports = { push, check, who };
+// ลิงก์เพิ่มเพื่อนของบอท
+async function bot(token, { api = API, fetchFn = fetch, timeoutMs = 20000 } = {}) {
+  try {
+    const r = await fetchFn(api + '/v2/bot/info', { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(timeoutMs), headers: { Authorization: 'Bearer ' + token } });
+    if (r.status !== 200) return { error: r.status === 401 ? 'token ไม่ถูกต้องหรือหมดอายุ' : 'LINE ตอบ ' + r.status };
+    const b = await r.json(), id = String(b.basicId || ''); if (!/^@[a-z0-9._-]+$/i.test(id)) return { error: 'LINE ไม่ได้บอก ID ของบอท' };
+    return { id, name: String(b.displayName || ''), url: 'https://line.me/R/ti/p/' + encodeURIComponent(id), error: '' };
+  } catch (e) { return { error: 'ต่อ LINE ไม่ได้ (เน็ตอาจหลุด)' }; }
+}
+module.exports = { push, check, who, bot };

@@ -73,6 +73,14 @@ class Auto {
   }
   // ลบรายการ: อัตโนมัติจะไม่แตะวันนี้อีก แต่กดดึงและส่งเองได้
   remove(k) { if (!this.s.days[k]) return; this.s.days[k] = {skip:true}; this.save(); }
+  // ดึงเองเสร็จแล้วส่งเลยได้ไหม: new = งานใหม่, retry = งานเดิมส่งต่อด้วยรหัสเดิม, sent = ไลน์นี้ได้แล้ว, ask = ไม่แน่ใจว่าถึงหรือยัง
+  manual(k, now) {
+    const d = this.peek(k);
+    if (d.done) return d.done !== 'nosale' && d.job && d.job.to !== this.c.owner ? 'new' : 'sent';
+    if (!d.job) return d.msg || d.keys || d.sent ? 'ask' : 'new';
+    if (d.job.to !== this.c.owner) return 'new';
+    return this.issue(d, now) ? 'ask' : 'retry';
+  }
   // ส่งเองอีกครั้งหลังคนยืนยันแล้ว: เริ่มงานใหม่ถึงผู้รับปัจจุบัน
   again(k, msg) { delete this.s.days[k]; delete this.s.pause; this.pulled(k, msg); }
   pulled(k, msg) {

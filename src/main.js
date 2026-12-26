@@ -108,7 +108,12 @@ function ipc() {
         d.job.hold = 'ดึงใหม่ไม่สำเร็จ พักยอดเดิม ตรวจ LINE ก่อน';
         auto.save();
       }
-      refresh(r.ok ? 'happy' : 'sad', r.ok ? 'ดึงยอดเมื่อวานแล้ว ตรวจสอบก่อนส่ง' : r.msg);
+      if (!r.ok) { refresh('sad', r.msg); return {}; }
+      if (storageFault || !hasToken() || !auto.c.owner) { refresh('happy', 'ได้ยอดแล้ว แต่ยังส่งไม่ได้ ตั้งค่า LINE ก่อน'); return {}; }
+      const how = auto.manual(day, new Date()); // ส่งเลยไม่ต้องกดยืนยัน ยกเว้นไลน์นี้เคยได้ยอดวันนี้แล้ว
+      if (how === 'sent') refresh('happy', 'ได้ยอดแล้ว วันนี้ส่งให้ '+whoText()+' ไปแล้ว ถ้าจะส่งซ้ำกด ส่งเข้า LINE');
+      else if (how === 'ask') refresh('sad', 'ได้ยอดแล้ว แต่งานเดิมอาจส่งถึงแล้ว เช็กใน LINE ก่อน ถ้าไม่เจอกด ส่งเข้า LINE');
+      else { if (how === 'new') auto.again(day, message(last, last.at, false)); await sendDay(day); }
       return {};
     } finally { show(); }
   }));
@@ -152,6 +157,14 @@ function ipc() {
     return {retest};
   });
   on('test', () => exclusive(async () => { const r = await connect(true); refresh(r.ok ? 'happy' : 'sad', r.ok ? 'ส่งข้อความทดสอบให้ '+whoText()+' แล้ว เปิด LINE ดูได้เลย' : 'ส่งทดสอบไม่ได้ '+r.error); return {}; }));
+  on('friend', async () => {
+    let b; if (FAKE) b = { id:'@demo', name:'หนุ่มเซเว่น', url:'https://line.me/R/ti/p/%40demo', error:'' };
+    else { if (!hasToken()) return {error:'ใส่ token แล้วกดบันทึกก่อน QR ถึงจะขึ้น'}; let t = ''; try { t = readToken(); } catch (e) { return {error:'เปิดรหัส LINE ไม่ได้ ให้ใส่ token ใหม่'}; } b = await line.bot(t); }
+    if (b.error) return b;
+    const q = require('qrcode-generator')(0,'M'); q.addData(b.url); q.make(); const n = q.getModuleCount(); let path = '';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y,x)) path += `M${x} ${y}h1v1h-1z`;
+    return {...b, n, path};
+  });
   on('remove', k => { if (busy || storageFault) return {error:'กำลังทำงานอยู่ รอสักครู่'}; preview = null; auto.remove(String(k)); log('ลบรายการ '+k); refresh('idle','ลบรายการแล้ว'); return {}; });
   on('check', async (a) => { // ใช้ token ที่เพิ่งพิมพ์ ถ้าไม่มีใช้ตัวที่บันทึกไว้
     let t = String(a || '').trim(); if (t && !tokenOk(t)) return { ok: false, name: '', error: 'token ไม่ถูกต้อง คัดลอกมาใหม่ทั้งก้อน' }; if (!t && !hasToken()) return { ok: false, name: '', error: 'ใส่ token ก่อน' };
