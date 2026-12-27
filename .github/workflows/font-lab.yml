@@ -3,12 +3,21 @@ on: { push: { branches: [font-lab] } }
 jobs:
   fit:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - shell: powershell
         run: |
-          try { Add-WindowsCapability -Online -Name 'Language.Fonts.Thai~~~und-THAI~0.0.1.0' | Out-String | Write-Host } catch { Write-Host "cap: $_" }
-          Get-ChildItem C:\Windows\Fonts | Where-Object Name -match 'angsa|upc|cordia|browa' | Select-Object -Expand Name
-          Add-Type -Path lab\Fit.cs -ReferencedAssemblies System, System.Core, System.Drawing
-          [Fit]::Main2((Resolve-Path pos\PosPull.cs))
+          [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+          Add-WindowsCapability -Online -Name 'Language.Fonts.Thai~~~und-THAI~0.0.1.0' | Out-Null
+          $ref = 'System','System.Core','System.Windows.Forms','System.Drawing','UIAutomationClient','UIAutomationTypes','WindowsBase'
+          Add-Type -Path pos\PosPull.cs,lab\Lab.cs -IgnoreWarnings -ReferencedAssemblies $ref
+          Add-Type -Path lab\Old.cs -IgnoreWarnings -ReferencedAssemblies $ref
+          [Lab]::Dump()
+          $old = [Func[System.Drawing.Bitmap,PosSales.Sales]]{ param($b) try { $o = [OldPos.Reader]::Read($b) } catch { throw (New-Object PosSales.StopException $_.Exception.InnerException.Message) }; $s = New-Object PosSales.Sales; $s.Net = $o.Net; $s.Date = $o.Date; $s }
+          [void][Lab]::Test('old', 1, 150, $old)
+          $new = [Func[System.Drawing.Bitmap,PosSales.Sales]]{ param($b) [PosSales.Reader]::Read($b) }
+          foreach ($k in 1.01, 0.9, 1.25, 1.5) { [void][Lab]::Test('new', $k, 300, [PosSales.Reader]::Read) }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: fails, path: "fail-*.png", if-no-files-found: ignore }
