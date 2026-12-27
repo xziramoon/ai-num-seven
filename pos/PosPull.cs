@@ -31,7 +31,7 @@ namespace PosSales {
   // ฟอนต์รายงานคือ Angsana New 16.7px (ยืนยันกับภาพจริงแล้ว) แบบตัวเลขจึงสร้างจากฟอนต์เดียวกันครบทุกตำแหน่งย่อยของพิกเซล
   public static class Reader {
     public class Tpl { public char C; public bool Bold; public int W; public double[] P; }
-    class Set { public int H; public List<Tpl> L = new List<Tpl>(); }
+    class Set { public int H; public List<Tpl>[] F = new List<Tpl>[4]; } // F = เลื่อนแนวตั้งทีละเศษสี่ส่วนพิกเซล
     const float Px = 16.7f; const string Chars = "0123456789,./"; static readonly Dictionary<int, Set> cache = new Dictionary<int, Set>();
     const string Data = @"b , 2 ffffffffffffffffffffffff00850000ff85bfd9ffff
 b , 3 ffffffffffffffffffffffffffffffffffff633cff6300ccff94f3ccccffffffff
@@ -139,22 +139,22 @@ r 9 5 ff850025d9cc63ffb1519494ffff00a33cf3e600f351007400ffffff5185ffe6633cf39400
 r 9 6 ffb10000b1fff33cf3d925f3cc51ffff51ccd900d9f33cccff85007400d9ffffff943cfffff39400d9ffcc0063d9ffffffffffffffffffffffffffffffffffffffff";
     static Set Get(double k) {
       int key = Math.Abs(k - 1) < 0.004 ? 0 : (int)Math.Round(k * 200); Set s; if (cache.TryGetValue(key, out s)) return s; s = new Set();
-      if (key != 0) { s.H = (int)Math.Round(11 * k); s.L = Render(Px * (float)k, s.H); cache[key] = s; return s; }
-      s.H = 11;
+      if (key != 0) { s.H = (int)Math.Round(11 * k); for (int f = 0; f < 4; f++) s.F[f] = Render(Px * (float)k, s.H, f); cache[key] = s; return s; }
+      s.H = 11; for (int f = 0; f < 4; f++) s.F[f] = new List<Tpl>();
       foreach (string line in Data.Split('\n')) {
-        string[] a = line.Trim().Split(' '); if (a.Length < 4) continue; Tpl t = new Tpl(); t.Bold = a[0] == "b"; t.C = a[1][0]; t.W = int.Parse(a[2], CultureInfo.InvariantCulture); t.P = new double[t.W * 11];
-        for (int i = 0; i < t.P.Length; i++) t.P[i] = 255 - Convert.ToInt32(a[3].Substring(i * 2, 2), 16); s.L.Add(t);
+        string[] a = line.Trim().Split(' '); if (a.Length < 4) continue; Tpl t = new Tpl(); t.Bold = a[0][0] == 'b'; t.C = a[1][0]; t.W = int.Parse(a[2], CultureInfo.InvariantCulture); t.P = new double[t.W * 11];
+        for (int i = 0; i < t.P.Length; i++) t.P[i] = 255 - Convert.ToInt32(a[3].Substring(i * 2, 2), 16); s.F[a[0].Length > 1 ? a[0][1] - '0' : 0].Add(t);
       }
       cache[key] = s; return s;
     }
     // วาดตัวเลขด้วยฟอนต์ในเครื่อง ใช้เมื่อรายงานถูกย่อหรือขยายไม่เท่าเดิม
-    public static List<Tpl> Render(float px, int H) {
+    public static List<Tpl> Render(float px, int H, int fy) {
       List<Tpl> res = new List<Tpl>(); int S = (int)(px * 2) + 16;
       foreach (FontStyle st in new FontStyle[] { FontStyle.Regular, FontStyle.Bold }) using (Font f = new Font("Angsana New", px, st, GraphicsUnit.Pixel)) {
         if (f.Name != "Angsana New") throw new StopException("เครื่องนี้ไม่มีฟอนต์ Angsana New จึงอ่านรายงานขนาดนี้ไม่ได้");
         int top = -1;
         foreach (char c in Chars) for (int q = 0; q < 4; q++) using (Bitmap b = new Bitmap(S, S, PixelFormat.Format32bppArgb)) using (Graphics g = Graphics.FromImage(b)) {
-          g.Clear(Color.White); g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias; g.DrawString(c.ToString(), f, Brushes.Black, 6 + q / 4f + 0.125f, 4, StringFormat.GenericTypographic); byte[] m = Gray(b);
+          g.Clear(Color.White); g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias; g.DrawString(c.ToString(), f, Brushes.Black, 6 + q / 4f + 0.125f, 4 + fy / 4f + (fy > 0 ? 0.125f : 0), StringFormat.GenericTypographic); byte[] m = Gray(b);
           if (top < 0) for (int i = 0; i < m.Length; i++) if (m[i] < 200) { top = i / S; break; } // ตัวแรกคือ 0 ใช้เป็นขอบบนของทุกตัว
           int x0 = S, x1 = 0; for (int y = top; y < top + H && y < S; y++) for (int x = 0; x < S; x++) if (m[y * S + x] < 255) { x0 = Math.Min(x0, x); x1 = Math.Max(x1, x + 1); }
           Tpl t = new Tpl(); t.C = c; t.Bold = st == FontStyle.Bold; t.W = x1 - x0; t.P = new double[t.W * H]; for (int y = 0; y < H; y++) for (int x = 0; x < t.W; x++) t.P[y * t.W + x] = 255 - m[(top + y) * S + x0 + x]; res.Add(t);
@@ -167,40 +167,47 @@ r 9 6 ffb10000b1fff33cf3d925f3cc51ffff51ccd900d9f33cccff85007400d9ffffff943cffff
       try { int[] row = new int[b.Width]; for (int y = 0; y < b.Height; y++) { Marshal.Copy(new IntPtr(d.Scan0.ToInt64() + (long)y * d.Stride), row, 0, b.Width); for (int x = 0; x < b.Width; x++) g[y * b.Width + x] = (byte)((((row[x] >> 16) & 255) + ((row[x] >> 8) & 255) + (row[x] & 255)) / 3); } } finally { b.UnlockBits(d); }
       return g;
     }
-    class Hit { public string S = "?"; public double E = 9, Next = 9; public void Add(string s, double e) { if (s == S) { if (e < E) E = e; } else if (e < E) { Next = E; E = e; S = s; } else if (e < Next) Next = e; } public bool Ok { get { return E < 0.33 && Next - E > 0.1; } } }
-    // เทียบหมึกในช่วง [x0,x1) กับแบบ 1 ตัว ถ้าไม่ลงตัวลองแบบ 2 ตัวที่เบียดติดกัน
-    static Hit Match(byte[] g, int W, int x0, int x1, int top, Set set, bool bold) {
-      int H = set.H, w = x1 - x0, N = w + 2; double[] a = new double[N * H]; double na = 1; for (int y = 0; y < H; y++) for (int x = 0; x < w; x++) { int yy = top + y; double v = yy * W + x0 + x < g.Length && yy >= 0 ? 255 - g[yy * W + x0 + x] : 0; a[y * N + x + 1] = v; na += v * v; }
-      Hit h = new Hit(); foreach (Tpl t in set.L) if (t.Bold == bold) for (int o = -2; o <= 3; o++) h.Add(t.C.ToString(), Err(a, N, H, na, t, o, null, 0, h.Next)); if (h.Ok) return h;
-      Hit p = new Hit(); if (w < 6 * H / 11) return h;
-      foreach (Tpl t in set.L) if (t.Bold == bold && t.W < w + 1) for (int o = -1; o <= 2; o++) foreach (Tpl t2 in set.L) if (t2.Bold == bold && o + t.W + t2.W >= w - 1) for (int o2 = N - t2.W - 1; o2 <= N - t2.W + 2; o2++) if (o2 >= o + t.W - 3 && o2 > o) p.Add(t.C.ToString() + t2.C, Err(a, N, H, na, t, o, t2, o2, p.Next));
-      return p.Ok ? p : h.E <= p.E ? h : p;
-    }
-    static double Err(double[] a, int N, int H, double na, Tpl t, int o, Tpl t2, int o2, double limit) {
-      double s = 0, max = limit * limit * na;
-      for (int y = 0; y < H; y++) {
-        for (int x = 0; x < N; x++) { int i = x - o, j = x - o2; double v = i >= 0 && i < t.W ? t.P[y * t.W + i] : 0; if (t2 != null && j >= 0 && j < t2.W) v = Math.Min(255, v + t2.P[y * t2.W + j]); double e = a[y * N + x] - v; if ((x == 0 || x == N - 1) && v <= 56) e = 0; s += e * e; } // คอลัมน์ขอบที่จางไม่นับ
-        for (int i = 0; i < t.W; i++) if (i + o < 0 || i + o >= N) { double v = t.P[y * t.W + i]; if (v > 56) s += v * v; }
-        if (t2 != null) for (int i = 0; i < t2.W; i++) if (i + o2 < 0 || i + o2 >= N) { double v = t2.P[y * t2.W + i]; if (v > 56) s += v * v; }
-        if (s > max) return 9;
-      }
-      return Math.Sqrt(s / na);
-    }
-    class Tok { public int L, R; public List<int[]> G = new List<int[]>(); }
+    class Tok { public int L, R; }
     static List<Tok> Tokens(byte[] g, int W, int l, int r, int top, int H, double k) {
-      List<Tok> res = new List<Tok>(); int s = -1; Tok cur = null;
-      for (int x = l; x <= r + 1; x++) {
-        bool ink = false; if (x <= r) for (int y = top; y < top + H; y++) if (g[y * W + x] < 200) { ink = true; break; }
-        if (ink && s < 0) s = x; if (!ink && s >= 0) { if (cur == null || s - cur.R > 8 * k) { cur = new Tok(); cur.L = s; res.Add(cur); } cur.G.Add(new int[] { s, x }); cur.R = x; s = -1; }
-      }
+      List<Tok> res = new List<Tok>(); Tok cur = null;
+      for (int x = l; x <= r; x++) for (int y = top; y < top + H; y++) if (g[y * W + x] < 200) { if (cur == null || x - cur.R > 8 * k) { cur = new Tok(); cur.L = x; res.Add(cur); } cur.R = x + 1; break; }
       return res;
     }
-    static string Str(byte[] g, int W, Tok t, int top, Set set, bool bold) {
-      string best = null; double be = 1e9;
-      for (int d = 0; d < 3; d++) { // แถวอาจคลาดขึ้นลง 1 พิกเซล
-        int y = top + (d == 2 ? -1 : d); StringBuilder b = new StringBuilder(); double e = 0; bool ok = true;
-        foreach (int[] q in t.G) { Hit h = Match(g, W, q[0], q[1], y, set, bold); if (!h.Ok) { ok = false; break; } b.Append(h.S); e += h.E; }
-        if (ok && e < be) { be = e; best = b.ToString(); } if (best != null && be < 0.15 * t.G.Count) break;
+    // วางแบบตัวเลขไล่จากซ้ายไปขวาเทียบกับภาพทั้งก้อน จึงอ่านได้แม้ตัวเลขเบียดติดกัน
+    class St { public int O; public Tpl T; public St Prev; public double Cost, Worst; public string S; public double[] Over; } // Over = หมึกของตัวก่อนที่ล้ำมา
+    static readonly System.Text.RegularExpressions.Regex Form = new System.Text.RegularExpressions.Regex(@"^(\d{1,3}(,\d{3})*\.\d{2}|\d{2}/\d{2}/\d{4})$", System.Text.RegularExpressions.RegexOptions.Compiled);
+    static bool Decode(double[] a, int N, int H, List<Tpl> L, bool bold, double k, out string text, out double err) {
+      double total = 1; foreach (double v in a) total += v * v; double glyph = 0; int cnt = 0; foreach (Tpl t in L) if (t.Bold == bold && char.IsDigit(t.C)) { foreach (double v in t.P) glyph += v * v; cnt++; } glyph /= cnt;
+      int gap = (int)Math.Ceiling(4 * k), lap = (int)Math.Ceiling(2 * k); List<St>[] at = new List<St>[N + 1]; double[] lead = new double[N + 1]; for (int x = 0; x < N; x++) { double c = 0; for (int y = 0; y < H; y++) c += a[y * N + x] * a[y * N + x]; lead[x + 1] = lead[x] + c; }
+      St b1 = null, b2 = null; double c1 = 1e18, c2 = 1e18, bad = 1e18; for (int x = 0; x <= N; x++) at[x] = new List<St>();
+      foreach (Tpl t in L) if (t.Bold == bold) for (int o = 0; o <= 4 && o + t.W <= N; o++) { St s = new St(); s.O = o; s.T = t; s.Cost = lead[o]; s.S = t.C.ToString(); Push(at[o], s, glyph); }
+      double[] ink = new double[N * H], cum = new double[N + 1];
+      for (int o = 0; o < N; o++) foreach (St s in at[o]) {
+        int end = s.O + s.T.W; for (int x = o; x < N; x++) { double c = 0; for (int y = 0; y < H; y++) { double v = x < end ? s.T.P[y * s.T.W + x - o] : 0, p = s.Over != null && x - o < s.Over.Length / H ? s.Over[y * (s.Over.Length / H) + x - o] : 0; v = 255 - (255 - v) * (255 - p) / 255; ink[y * N + x] = v; double e = a[y * N + x] - v; c += e * e; } cum[x] = c; if (x >= end + gap && lead[N] - lead[x + 1] > glyph) break; }
+        double sum = 0; for (int x = o; x < end; x++) sum += cum[x]; double w = Math.Max(s.Worst, 0); if (sum > glyph * 1.2) continue;
+        double rest = lead[N] - lead[end]; if (rest < glyph * 0.1) { double c = s.Cost + sum + rest; if (!Form.IsMatch(s.S)) bad = Math.Min(bad, c); else if (b1 == null || c < c1) { if (b1 != null && b1.S != s.S) { b2 = b1; c2 = c1; } b1 = s; c1 = c; } else if (s.S != b1.S && c < c2) { b2 = s; c2 = c; } }
+        double part = 0; for (int x = o; x < Math.Min(N, end + gap); x++) { // ตัวถัดไปเริ่มที่คอลัมน์ x
+          if (x > o && x >= end - lap) {
+            double cost = s.Cost + part + glyph * 0.03; if (part > glyph * 0.35) break; int ov = Math.Max(0, end - x); double[] over = null; if (ov > 0) { over = new double[ov * H]; for (int y = 0; y < H; y++) for (int i = 0; i < ov; i++) over[y * ov + i] = ink[y * N + x + i]; }
+            foreach (Tpl t in L) if (t.Bold == bold && x + t.W <= N && x + t.W > end + 1) { St n = new St(); n.O = x; n.T = t; n.Prev = s; n.Cost = cost; n.S = s.S + t.C; n.Over = over; Push(at[x], n, glyph, a, N, H); }
+          }
+          part += cum[x];
+        }
+      }
+      text = b1 == null ? "" : b1.S; err = b1 == null ? 9 : c1 / total; return b1 != null && err < 0.12 && c1 < bad && c2 - c1 > glyph * 0.08; // ต้องเป็นรูปแบบจำนวนเงินหรือวันที่ และชนะตัวเลขชุดอื่นชัดเจน
+    }
+    static void Push(List<St> l, St s, double glyph) { l.Add(s); }
+    // เก็บเฉพาะทางเลือกที่ดีที่สุดของแต่ละตำแหน่ง โดยดูความพอดีของตัวที่กำลังวางประกอบ
+    static void Push(List<St> l, St s, double glyph, double[] a, int N, int H) {
+      double c = 0; int w = Math.Max(1, s.T.W - 1), ov = s.Over == null ? 0 : s.Over.Length / H; for (int x = 0; x < w && s.O + x < N; x++) for (int y = 0; y < H; y++) { double v = s.T.P[y * s.T.W + x]; if (x < ov) v = 255 - (255 - v) * (255 - s.Over[y * ov + x]) / 255; double e = a[y * N + s.O + x] - v; c += e * e; }
+      if (c > glyph * 0.45) return; s.Worst = s.Cost + c; if (l.Count >= 14) { int m = 0; for (int i = 1; i < l.Count; i++) if (l[i].Worst > l[m].Worst) m = i; if (l[m].Worst <= s.Worst) return; l.RemoveAt(m); }
+      l.Add(s);
+    }
+    static string Str(byte[] g, int W, Tok t, int top, Set set, bool bold, double k) {
+      int H = set.H, N = t.R - t.L + 6; string best = null; double be = 9;
+      for (int f = 0; f < 4 && be > 0.06; f++) for (int d = 0; d < 3; d++) { // แถวอาจคลาดขึ้นลง 1 พิกเซล
+        int y0 = top + (d == 2 ? -1 : d); double[] a = new double[N * H]; for (int y = 0; y < H; y++) for (int x = 0; x < N; x++) { int X = t.L - 2 + x, Y = y0 + y; if (X >= 0 && X < W && Y >= 0 && Y * W + X < g.Length) a[y * N + x] = 255 - g[Y * W + X]; }
+        string s; double e; if (Decode(a, N, H, set.F[f], bold, k, out s, out e) && e < be) { be = e; best = s; } if (be < 0.06) break;
       }
       if (best == null) throw new StopException("อ่านตัวเลขบางตัวในรายงานไม่ชัด"); return best;
     }
@@ -210,7 +217,7 @@ r 9 6 ffb10000b1fff33cf3d925f3cc51ffff51ccd900d9f33cccff85007400d9ffffff943cffff
       for (int i = skip; i < toks.Count; i++) {
         double r = (toks[i].R - left) / k; int c = -1; for (int j = 0; j < 9; j++) if (Math.Abs(r - Right[j]) < 14) c = j;
         if (c < 0) { if (bold && r < 110) continue; throw new StopException("ตำแหน่งช่องในรายงานไม่ตรงกับที่รู้จัก"); }
-        string s = Str(g, W, toks[i], top, set, bold); decimal d;
+        string s = Str(g, W, toks[i], top, set, bold, k); decimal d;
         if (!System.Text.RegularExpressions.Regex.IsMatch(s, @"^\d{1,3}(,\d{3})*\.\d{2}$") || !decimal.TryParse(s, NumberStyles.AllowThousands | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out d)) throw new StopException("รูปแบบตัวเลขในรายงานผิดปกติ: " + s);
         if (v[c].HasValue) throw new StopException("เจอตัวเลขซ้อนในช่องเดียวกัน"); v[c] = d;
       }
@@ -227,7 +234,7 @@ r 9 6 ffb10000b1fff33cf3d925f3cc51ffff51ccd900d9f33cccff85007400d9ffffff943cffff
       for (int y = a2[0] + 1; y < a3[0]; y++) { bool ink = false; for (int x = left; x <= right; x++) if (g[y * W + x] < 200) { ink = true; break; } if (ink) { if (y - last > 1 && (y - a2[0] > 2 || g[(y + 1) * W + left] >= 200)) tops.Add(y); last = y; } }
       if (tops.Count < 2) throw new NoSale("รายงานไม่มียอดของวันที่เลือก"); if (tops.Count > 2) throw new StopException("รายงานมีมากกว่า 1 วัน");
       List<Tok> t1 = Tokens(g, W, left, right, tops[0], H, k), t2 = Tokens(g, W, left, right, tops[1], H, k); if (t1.Count == 0) throw new StopException("อ่านแถวข้อมูลไม่ได้");
-      string ds = Str(g, W, t1[0], tops[0], set, false); DateTime dt; if (!Dates.TryParse(ds, out dt)) throw new StopException("อ่านวันที่ในรายงานไม่ได้: " + ds);
+      string ds = Str(g, W, t1[0], tops[0], set, false, k); DateTime dt; if (!Dates.TryParse(ds, out dt)) throw new StopException("อ่านวันที่ในรายงานไม่ได้: " + ds);
       decimal?[] r1 = Row(g, W, t1, 1, left, k, tops[0], set, false), r2 = Row(g, W, t2, 0, left, k, tops[1], set, true);
       for (int i = 0; i < 9; i++) if (r1[i] != r2[i]) throw new StopException("ยอดในแถววันที่ไม่ตรงกับ Grand Total");
       if (!r1[0].HasValue || !r1[8].HasValue) throw new StopException("ไม่เจอช่องมูลค่าสินค้าหรือมูลค่าสุทธิ");

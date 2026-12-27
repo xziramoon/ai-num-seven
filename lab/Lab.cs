@@ -1,7 +1,7 @@
 using System;using System.Collections.Generic;using System.Drawing;using System.Drawing.Imaging;using System.Drawing.Text;using System.Globalization;using System.Text;using PosSales;
 public static class Lab{
   static readonly double[] R={200,314,451,565,680,794,908,1046,1159};
-  public static void Dump(){foreach(var t in Reader.Render(16.7f,11)){var b=new StringBuilder();foreach(double v in t.P)b.Append(((int)(255-v)).ToString("x2"));Console.WriteLine("TPL "+(t.Bold?"b":"r")+" "+t.C+" "+t.W+" "+b);}}
+  public static void Dump(){for(int fy=0;fy<4;fy++)foreach(var t in Reader.Render(16.7f,11,fy)){var b=new StringBuilder();foreach(double v in t.P)b.Append(((int)(255-v)).ToString("x2"));Console.WriteLine("TPL "+(t.Bold?"b":"r")+fy+" "+t.C+" "+t.W+" "+b);}}
   public static Bitmap Make(Random r,double k,out decimal net,out DateTime day){
     decimal scale=(decimal)Math.Pow(10,r.Next(2,6)+r.NextDouble());decimal goods=Math.Round((decimal)(1+r.NextDouble()*9)*scale,2),disc=r.Next(5)==0?0:Math.Round(goods*(decimal)r.NextDouble()*0.05m,2);net=goods-disc;
     decimal ex=r.Next(4)==0?0:Math.Round(net*(decimal)r.NextDouble()*0.3m,2),incl=net-ex,pre=Math.Round(incl/1.07m,2),vat=incl-pre;day=new DateTime(2026,1,1).AddDays(r.Next(900));
