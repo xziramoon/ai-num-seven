@@ -1,0 +1,47 @@
+﻿// จำลอง POS เพื่อทดสอบขั้นตอนกด การพักเมื่อมีคนใช้เครื่อง และการทำต่อ (คอมไพล์ด้วย -define:TEST)
+using System; using System.Collections.Generic; using System.Drawing; using PosSales;
+class Fake : Ui {
+  public string st = "home"; public DateTime from, to, shown; public Bitmap rep; public Point p; public string pane; public int clicks, n, opens, resets, fails; public Func<int, Point, Point> user; public Func<int, bool> keys, esc, cover;
+  Rectangle R(string name, string id, string under) {
+    if (name == "4.ขาย") return new Rectangle(162, 23, 50, 18); if (name == "4.14.รายงานสรุป") return new Rectangle(162, 352, 203, 22); if (name != null && name.StartsWith("4.14.2")) return new Rectangle(365, 376, 316, 22);
+    if (st == "dlg" || st == "cal") { if (id == "_processButton") return new Rectangle(983, 585, 86, 26); if (id == "_iconSearch") return new Rectangle(under[0] == 'จ' ? 583 : 963, 183, 18, 21); if (id == "monthCalendar1" && st == "cal") return new Rectangle(346, 232, 200, 162); } return Rectangle.Empty;
+  }
+  public override void Open() { opens++; } public override void Reset() { resets++; if (st != "report") st = "home"; } public override bool InFront() { return cover == null || !cover(n); } public override void CloseDialog(string x) { st = "home"; }
+  public override Rectangle Main() { return new Rectangle(0, 0, 1366, 736); } public override Rectangle Find(string a, string b, string c) { return R(a, b, c); }
+  public override bool Over(Point q, string name, string id) {
+    if (name == "4.14.รายงานสรุป" && (st != "menu" && st != "sub" || fails-- > 0)) return false; if (name != null && name.StartsWith("4.14.2") && st != "sub") return false;
+    foreach (string u in new[] { "จากวันที่:", "ถึงวันที่:" }) if (R(name, id, u).Contains(q)) return !(st == "cal" && id != "monthCalendar1"); return false;
+  }
+  public override void Move(Point q) { p = q; if (st == "menu" && R("4.14.รายงานสรุป", null, null).Contains(q)) st = "sub"; } public override Point Pos() { return p; }
+  public override void Sleep(int ms) { n++; if (user != null) p = user(n, p); } public override bool Esc() { return esc != null && esc(n); } public override bool Typed(bool m) { return keys != null && keys(n); }
+  public override string Edit(string u) { return Dates.Pos(u[0] == 'จ' ? from : to); }
+  public override void Click() {
+    clicks++; if (st == "home") st = "menu"; else if (st == "sub") st = "dlg";
+    else if (st == "dlg") { if (p.Y < 210) { pane = p.X < 700 ? "จ" : "ถ"; DateTime d = pane == "จ" ? from : to; shown = new DateTime(d.Year, d.Month, 1); st = "cal"; } else st = "report"; }
+    else if (st == "cal") { if (p.Y < 267) { shown = shown.AddMonths(p.X < 446 ? -1 : 1); return; } int lead = ((int)shown.DayOfWeek + 6) % 7, col = (int)Math.Round((p.X - 382) / 24.1), row = (int)Math.Round((p.Y - 289.7) / 15); DateTime d = shown.AddDays(row * 7 + col - lead); if (pane == "จ") from = d; else to = d; st = "dlg"; }
+  }
+  public override Bitmap Grab() { return st == "report" ? new Bitmap(rep) : new Bitmap(1366, 736); }
+}
+class T {
+  static int bad;
+  static void Go(string name, string rep, Action<Fake> set, Func<string, Fake, List<string>, bool> want) {
+    DateTime d = new DateTime(2027, 1, 16); List<string> log = new List<string>(); Fake f = new Fake { from = d, to = d, rep = new Bitmap(rep) }; if (set != null) set(f); string r;
+    Bot b = new Bot(f, log.Add); b.LoadMs = 6000; try { r = "OK " + b.Run(d.AddDays(-1)).Net; } catch (Exception e) { r = e.GetType().Name + " " + e.Message; }
+    bool ok = want(r, f, log); if (!ok) bad++; Console.WriteLine((ok ? "ok  " : "FAIL ") + name + " | " + r + " | opens " + f.opens); if (!ok) Console.WriteLine(string.Join("\n     ", log.GetRange(Math.Max(0, log.Count - 10), Math.Min(10, log.Count)).ToArray()));
+  }
+  static int Main(string[] a) {
+    Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+    string good = a[0] + "/report-fake.png", mis = a[0] + "/report-mismatch.png"; Func<string, Fake, List<string>, bool> done = delegate(string r, Fake f, List<string> l) { return r.StartsWith("OK 12345"); };
+    Go("ปกติ", good, null, (r, f, l) => done(r, f, l) && f.opens == 1);
+    Go("โดนเมาส์ครั้งเดียว แล้วทำต่อเอง", good, f => f.user = (n, p) => n == 12 ? new Point(p.X + 80, p.Y) : p, (r, f, l) => done(r, f, l) && f.opens == 2 && l.Contains("เครื่องว่างแล้ว ทำต่อ"));
+    foreach (int at in new[] { 3, 20, 35, 50, 70, 90, 110, 130 }) { int k = at; Go("โดนเมาส์จังหวะ " + k, good, f => f.user = (n, p) => n >= k && n < k + 15 ? new Point(p.X + 30, p.Y + 9) : p, done); }
+    Go("ขยับเมาส์ระหว่างรอรายงาน ไม่ต้องพัก", good, f => f.user = (n, p) => f.st == "report" ? new Point(n % 900, 300) : p, (r, f, l) => done(r, f, l) && f.opens == 1);
+    Go("ยิงบาร์โค้ดอยู่ รอจนเลิก", good, f => f.keys = n => n > 10 && n < 400, (r, f, l) => done(r, f, l) && f.n > 580);
+    Go("หน้าต่างอื่นบังรายงาน", good, f => f.cover = n => f.st == "report" && f.resets == 0, done);
+    Go("Esc หยุดจริง", good, f => f.esc = n => n > 15, (r, f, l) => r.StartsWith("UserStop") && f.st != "report");
+    Go("ใช้เครื่องไม่เลิก", good, f => f.keys = n => n > 10, (r, f, l) => r.StartsWith("UserStop"));
+    Go("เมนูสะดุดครั้งแรก", good, f => f.fails = 30, (r, f, l) => done(r, f, l) && f.opens == 2);
+    Go("ตัวเลขไม่ลงตัว ไม่ใช้", mis, null, (r, f, l) => r.StartsWith("StopException"));
+    Console.WriteLine(bad == 0 ? "bot ผ่านทั้งหมด" : "bot พลาด " + bad); return bad;
+  }
+}

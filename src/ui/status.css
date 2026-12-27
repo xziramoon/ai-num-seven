@@ -1,0 +1,6 @@
+body{margin:0;height:100vh;display:flex;align-items:center;gap:12px;box-sizing:border-box;padding:0 14px;background:#2a100e;color:#fff;font:13px/1.4 "Leelawadee UI",Tahoma,"Noto Sans Thai",sans-serif;overflow:hidden;border-left:6px solid #ffc93c}
+p{margin:0;flex:1;min-width:0}b,span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}b{font-size:15px}span{color:#f1d9d2}time{font-size:15px;font-variant-numeric:tabular-nums}
+#dot{width:14px;height:14px;border-radius:50%;background:#ffc93c;flex:none;animation:p 1s ease-in-out infinite}@keyframes p{50%{opacity:.25}}
+[data-k=pause]{border-color:#8ec5ff}[data-k=pause] #dot{background:#8ec5ff}
+[data-k=ok]{border-color:#5fd38a}[data-k=ok] #dot{background:#5fd38a;animation:none}
+[data-k=bad]{border-color:#ff7b6b}[data-k=bad] #dot{background:#ff7b6b;animation:none}

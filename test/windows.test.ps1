@@ -10,6 +10,15 @@ Assert ($s.Net -eq 12345 -and $s.Goods -eq 12500 -and $s.Discount -eq 155 -and $
 $b = New-Object System.Drawing.Bitmap (Join-Path $root 'test\fixtures\report-mismatch.png'); $stopped = $false
 try { [void][PosSales.Reader]::Read($b) } catch { $stopped = $true }; $b.Dispose()
 Assert $stopped 'reject mismatched report'
+foreach ($f in Get-ChildItem (Join-Path $root 'test\fixtures\reports') -Filter *.png) {
+    $b = New-Object System.Drawing.Bitmap $f.FullName; $s = [PosSales.Reader]::Read($b); $b.Dispose(); $p = $f.BaseName.Split('_'); $inv = [cultureinfo]::InvariantCulture
+    Assert ($s.Net.ToString('0.00', $inv) -eq $p[1] -and $s.Date.ToString('yyyyMMdd', $inv) -eq $p[2]) "read $($f.BaseName)"
+}
+# ขั้นตอนกด พัก และทำต่อ กับ POS จำลอง
+$csc = Join-Path ([Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) 'csc.exe'; $exe = Join-Path $env:TEMP 'seven-bot-test.exe'
+& $csc /nologo /define:TEST /out:$exe /r:System.Windows.Forms.dll /r:System.Drawing.dll (Join-Path $root 'pos\PosPull.cs') (Join-Path $root 'test\BotTest.cs')
+if ($LASTEXITCODE) { throw 'FAIL compile bot test' }
+& $exe (Join-Path $root 'test\fixtures'); Assert ($LASTEXITCODE -eq 0) 'bot steps, pause and resume'
 $out = Join-Path $env:TEMP 'seven-test'
 $ErrorActionPreference = 'Continue'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)

@@ -24,6 +24,14 @@ const readToken = () => safeStorage.decryptString(fs.readFileSync(file('line-tok
 const tokenOk = (t) => /^[\x21-\x7e]{20,1000}$/.test(t);
 async function push(to, text, k) { if (FAKE) { log('FAKE push ' + to.slice(0, 3)); return { ok: true, retry: false, error: '' }; } let t; try { t = readToken(); } catch (e) { return { ok: false, retry: false, error: 'เปิดรหัส LINE ไม่ได้ ให้ใส่ token ใหม่' }; } return line.push(t, to, text, k); }
 
+// สถานะบรรทัดเดียว: ตอนนี้ทำงานอยู่ไหม แล้วรอบหน้าจะทำอะไร
+function statusNow(plan) {
+  if (busy) return pausing() ? { kind:'pause', text:live.text } : { kind:'work', text:'กำลังทำงาน • ' + (live.text || 'รอสักครู่') };
+  if (storageFault || (auto.c.auto && (auto.s.pause || !hasToken() || !auto.c.owner))) return { kind:'bad', text:'หยุดอยู่ • ต้องตรวจสอบ' };
+  if (!auto.c.auto) return { kind:'off', text:'ไม่ได้ทำงาน • ปิดส่งอัตโนมัติอยู่' };
+  if (locked) return { kind:'pause', text:'รออยู่ • หน้าจอล็อก' };
+  return { kind:'on', text:'เปิดอยู่ • ' + (plan.why || 'กำลังจะเริ่ม') };
+}
 function state() {
   const now = new Date(), c = auto.c, pending = new Set(auto.pending(now));
   const plan = auto.next(now, powerMonitor.getSystemIdleTime(), hasToken());
@@ -35,9 +43,9 @@ function state() {
       (overdue ? 'เกินช่วงย้อนหลัง • ' : '') + (d.error || 'รอส่ง')), problem: !!(issue || overdue || d.error) };
   });
   return { version:app.getVersion(), update:upd ? upd.state() : {status:'dev'}, cfg:c,
-    hasToken:hasToken(), boot:!FAKE && bootOn(), busy, live, history, conn,
+    hasToken:hasToken(), boot:!FAKE && bootOn(), busy, live, history, conn, status:statusNow(plan),
     warning:storageFault ? 'ข้อมูลสถานะเสีย ระงับส่ง ให้ผู้ดูแลตรวจสอบ' :
-      !c.owner ? 'ต้องยืนยันเถ้าแก่ในหน้าตั้งค่าก่อนส่ง' : auto.s.pause ||
+      !c.owner ? 'ยังไม่ได้ใส่ไลน์ที่รับยอด ดูหน้าตั้งค่า' : auto.s.pause ||
       (history.some(x=>x.problem) ? 'มีรายการต้องตรวจสอบ ดูประวัติด้านล่าง' : ''),
     last:last && {dayText:thai(last.date),netText:money(last.net),goodsText:money(last.goods),discountText:money(last.discount),
       available:last.date === yesterday() && !storageFault},
@@ -66,6 +74,23 @@ function createWin(visible) {
   win.setMenu(null); lock(win); win.loadFile(path.join(__dirname, 'ui', 'index.html')); if (visible) win.once('ready-to-show', () => win.show());
   win.on('close', (e) => { if (!quitting && auto.c.auto) { e.preventDefault(); win.hide(); notify(NAME, 'ยังทำงานอยู่นะครับ ปิดจริงได้จากไอคอนมุมขวาล่าง'); } });
 }
+// แถบสถานะลอยมุมขวาล่าง ให้เห็นตลอดว่ากำลังทำอะไร คลิกทะลุได้ ไม่แย่งโฟกัส
+let bar = null, barAt = 0, barTimer = null, barEnd = null;
+function barDraw(kind, title, sub) {
+  if (!bar || bar.isDestroyed()) return; const sec = Math.floor((Date.now() - barAt) / 1000);
+  bar.webContents.executeJavaScript(`(()=>{const a=${JSON.stringify([kind, title, sub, Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')])};document.body.dataset.k=a[0];t.textContent=a[1];s.textContent=a[2];c.textContent=a[3]})()`).catch(() => {});
+}
+async function barOpen() {
+  clearTimeout(barEnd); if (bar && !bar.isDestroyed()) bar.destroy(); const a = screen.getPrimaryDisplay().workArea; barAt = Date.now();
+  bar = new BrowserWindow({ x: a.x + a.width - 372, y: a.y + a.height - 70, width: 364, height: 62, frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, focusable: false, show: false, backgroundColor: '#2a100e', webPreferences: { sandbox: true, contextIsolation: true } });
+  lock(bar); bar.setIgnoreMouseEvents(true); bar.setAlwaysOnTop(true, 'screen-saver'); const mine = bar; await mine.loadFile(path.join(__dirname, 'ui', 'status.html')); barShow(); if (!mine.isDestroyed()) mine.showInactive(); clearInterval(barTimer); barTimer = setInterval(barShow, 1000);
+}
+const pausing = () => /^พัก/.test(live.text);
+function barShow() { if (busy) barDraw(pausing() ? 'pause' : 'work', pausing() ? 'พักอยู่ เดี๋ยวทำต่อเอง' : 'ไอ้หนุ่มเซเว่นกำลังทำงาน', live.text + (pausing() ? '' : ' • กด Esc เพื่อหยุด')); }
+function barClose() { // จบงาน: โชว์ผลค้างไว้ให้เห็นก่อนปิด
+  clearInterval(barTimer); if (!bar || bar.isDestroyed()) return; const ok = live.mood === 'happy'; barDraw(ok ? 'ok' : 'bad', ok ? 'เสร็จแล้ว' : 'ยังไม่สำเร็จ', live.text);
+  const mine = bar; barEnd = setTimeout(() => { if (!mine.isDestroyed()) mine.destroy(); }, ok ? 6000 : 15000);
+}
 // แถบเตือนก่อนใช้เมาส์ ขยับเมาส์หรือกดปุ่มใดก็ได้เพื่อเลื่อน
 async function warn(sec) {
   const a = screen.getPrimaryDisplay().workArea; warnWin = new BrowserWindow({ x: a.x + a.width - 430, y: a.y + a.height - 110, width: 420, height: 100, frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, focusable: false, show: false, backgroundColor: '#b3201c', webPreferences: { sandbox: true, contextIsolation: true } });
@@ -73,13 +98,13 @@ async function warn(sec) {
   try { await warnWin.loadFile(path.join(__dirname, 'ui', 'warn.html'), { query: { sec: String(sec) } }); warnWin.showInactive(); while (Date.now() - started < sec * 1000) { await sleep(200); if (locked) return false; if (Date.now() - started > 1500 && powerMonitor.getSystemIdleTime() < 1) return false; } return true; } finally { warnWin.destroy(); warnWin = null; }
 }
 async function doPull(day) {
-  last = preview = null; log('เริ่มดึงยอด ' + day); refresh('work', 'กำลังไปเปิด Sea & Hill'); if (win && win.isVisible()) win.minimize(); await sleep(400);
+  last = preview = null; log('เริ่มดึงยอด ' + day); refresh('work', 'กำลังไปเปิด Sea & Hill'); await barOpen().catch((e) => log('แถบสถานะ: ' + e.message)); if (win && win.isVisible()) win.minimize(); await sleep(400);
   const r = FAKE ? (await sleep(300), (FAKE === 'fail' || (FAKE === 'sequence' && fakePulls++ > 0)) ? { ok: false, kind: 'stop', msg: 'ไม่เจอเมนู 4.14 จึงไม่คลิก', image: '' } : { ok: true, date: day, goods: 12500, discount: 155, net: 12345, image: '' }) : await pull({ dir: posDir, day, out: results(), onStage: (m) => { log(m); refresh('work', m); } });
-  if (r.ok) { last = { ...r, at: new Date() }; log('สำเร็จ'); const csv = path.join(results(), 'sales.csv'); try { if (!fs.existsSync(csv)) fs.writeFileSync(csv, '\ufeffdate,run_at,goods,discount,net,image\r\n'); fs.appendFileSync(csv, `${r.date},${key(last.at)} ${last.at.toTimeString().slice(0, 8)},${r.goods.toFixed(2)},${r.discount.toFixed(2)},${r.net.toFixed(2)},${path.basename(r.image || '')}\r\n`); } catch (e) { log('เขียน sales.csv ไม่ได้: ' + e.message); } } else { if (r.kind === 'nosale') r.msg = 'รายงานไม่ครบ ยังยืนยันยอดศูนย์ไม่ได้'; log(`หยุด (${r.kind}): ${r.msg}`); }
+  if (r.ok) { last = { ...r, at: new Date() }; log('สำเร็จ'); const csv = path.join(results(), 'sales.csv'); try { if (!fs.existsSync(csv)) fs.writeFileSync(csv, '\ufeffdate,run_at,goods,discount,net,image\r\n'); fs.appendFileSync(csv, `${r.date},${key(last.at)} ${last.at.toTimeString().slice(0, 8)},${r.goods.toFixed(2)},${r.discount.toFixed(2)},${r.net.toFixed(2)},${path.basename(r.image || '')}\r\n`); } catch (e) { log('เขียน sales.csv ไม่ได้: ' + e.message); } } else { if (r.kind === 'nosale') r.msg = 'รายงานไม่ครบ ยังยืนยันยอดศูนย์ไม่ได้'; if (r.image) log('ภาพที่อ่านไม่ได้: ' + path.basename(r.image)); log(`หยุด (${r.kind}): ${r.msg}`); }
   return r;
 }
 // งานเดียวต่อครั้ง ใครมาทีหลังรอรอบหน้า
-async function exclusive(f) { if (busy) return { error: 'กำลังทำงานอยู่ รอสักครู่' }; busy = true; refresh(); try { return await f(); } catch (e) { log('ผิดพลาด: ' + (e && e.stack || e)); refresh('sad', 'มีปัญหา: ' + (e && e.message)); return { error: String(e && e.message) }; } finally { busy = false; refresh(); } }
+async function exclusive(f) { if (busy) return { error: 'กำลังทำงานอยู่ รอสักครู่' }; busy = true; refresh(); try { return await f(); } catch (e) { log('ผิดพลาด: ' + (e && e.stack || e)); refresh('sad', 'มีปัญหา: ' + (e && e.message)); return { error: String(e && e.message) }; } finally { busy = false; if (bar && live.text) barClose(); refresh(); } }
 
 async function sendDay(day) { refresh('work', 'กำลังส่งเข้า LINE'); const e = await auto.send(day, new Date(), push); log(e ? 'ส่ง LINE ไม่ได้: ' + e : 'ส่ง LINE แล้ว ' + day); if (e) { refresh('sad', 'ส่ง LINE ไม่ได้ ' + e); notify('ส่งยอดเข้า LINE ไม่ได้', e); } else refresh('happy', `ส่งยอด${thai(day)} ให้ ${whoText()} แล้วครับ`); return e; }
 async function tick() {
@@ -141,7 +166,7 @@ function ipc() {
     if (bad || (token && !tokenOk(token))) return {error:bad || 'ตรวจ LINE token อีกครั้ง'};
     const changed = c.owner !== auto.c.owner, retest = changed || !!token;
     if (changed) c.auto = false;
-    if (changed && !a.confirmOwner) return {error:'กรุณายืนยันเถ้าแก่'};
+    if (changed && !a.confirmOwner) return {error:'ติ๊กยืนยันไลน์ที่รับยอดก่อน'};
     if (!c.since || changed) c.since = yesterday();
     try {
       preview = null;

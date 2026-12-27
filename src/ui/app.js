@@ -9,7 +9,8 @@ function render(s) {
   document.body.dataset.mood = s.live.mood;
   $('auto').checked = s.cfg.auto;
   $('warning').textContent = s.warning;
-  $('plan').textContent = s.range + ' น. • ' + s.plan;
+  $('plan').textContent = 'ช่วงเวลาส่ง '+s.range + ' น.';
+  $('status').className = s.status.kind; $('status').lastElementChild.textContent = s.status.text;
   $('day').textContent = s.last ? 'ยอดขาย'+s.last.dayText : 'ยังไม่ได้ดึงยอด';
   $('net').textContent = s.last?.netText || '–';
   $('net').style.fontSize = '';

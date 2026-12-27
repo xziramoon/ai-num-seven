@@ -47,3 +47,8 @@ summary{cursor:pointer;font-weight:700;color:#b3201c;padding:6px 0}
 #test{min-height:34px;padding:2px 12px;font-size:14px;flex:none}
 #history .del{border:0;min-height:26px;padding:0 6px;font-size:13px;text-decoration:underline;flex:none}
 #history li{align-items:center}#history span:nth-child(2){margin-left:auto;text-align:right}
+
+#status{display:flex;align-items:center;gap:9px;margin:0 0 12px;padding:7px 12px;border-radius:9px;background:#f4ecea;font-weight:600;font-size:14px}
+#status i{width:12px;height:12px;border-radius:50%;background:#967c78;flex:none}#status span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#status.on{background:#e6f4ea;color:#1d6b38}#status.on i{background:#2e9e55}#status.work{background:#fff4d6}#status.work i{background:#e0a100;animation:pulse 1s infinite}
+#status.pause{background:#e8f1fb;color:#1f4f82}#status.pause i{background:#3b82c4}#status.bad{background:#fde8e5;color:#b3201c}#status.bad i{background:#b3201c}@keyframes pulse{50%{opacity:.25}}
