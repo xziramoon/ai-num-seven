@@ -12,12 +12,8 @@ jobs:
           Add-WindowsCapability -Online -Name 'Language.Fonts.Thai~~~und-THAI~0.0.1.0' | Out-Null
           $ref = 'System','System.Core','System.Windows.Forms','System.Drawing','UIAutomationClient','UIAutomationTypes','WindowsBase'
           Add-Type -Path pos\PosPull.cs,lab\Lab.cs -IgnoreWarnings -ReferencedAssemblies $ref
-          Add-Type -Path lab\Old.cs -IgnoreWarnings -ReferencedAssemblies $ref
-          [Lab]::Dump()
-          $old = [Func[System.Drawing.Bitmap,PosSales.Sales]]{ param($b) try { $o = [OldPos.Reader]::Read($b) } catch { throw (New-Object PosSales.StopException $_.Exception.InnerException.Message) }; $s = New-Object PosSales.Sales; $s.Net = $o.Net; $s.Date = $o.Date; $s }
-          [void][Lab]::Test('old', 1, 150, $old)
-          $new = [Func[System.Drawing.Bitmap,PosSales.Sales]]{ param($b) [PosSales.Reader]::Read($b) }
-          foreach ($k in 1.01, 0.9, 1.25, 1.5) { [void][Lab]::Test('new', $k, 300, [PosSales.Reader]::Read) }
+          [Lab]::Save(1, 1000, "$PWD\sim\k100"); [Lab]::Save(1.02, 60, "$PWD\sim\k102"); [Lab]::Save(0.9, 60, "$PWD\sim\k090"); [Lab]::Save(1.25, 60, "$PWD\sim\k125"); [Lab]::Save(1.5, 60, "$PWD\sim\k150")
+          foreach ($k in 1.02, 0.9, 1.25, 1.5) { $n = 'k{0:000}' -f [int]($k * 100); $ok = 0; Get-ChildItem "sim\$n" | ForEach-Object { $b = New-Object System.Drawing.Bitmap $_.FullName; try { $s = [PosSales.Reader]::Read($b); if ($_.BaseName.Split('_')[1] -eq $s.Net.ToString('0.00') -and $_.BaseName.Split('_')[2] -eq $s.Date.ToString('yyyyMMdd', [cultureinfo]::InvariantCulture)) { $ok++ } else { Write-Host "RES WRONG $n $_" } } catch { Write-Host "RES $n $_" }; $b.Dispose() }; Write-Host "RES $n ok $ok" }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: fails, path: "fail-*.png", if-no-files-found: ignore }
+        with: { name: sim, path: sim }

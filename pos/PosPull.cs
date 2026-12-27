@@ -18,6 +18,7 @@ using System.Windows.Automation;
 namespace PosSales {
   public class StopException : Exception { public StopException(string m) : base(m) { } }
   public class UserStop : StopException { public UserStop(string m) : base(m) { } } // คนใช้เครื่องอยู่
+  public class Nudge : StopException { public bool Used; public Nudge(bool used) : base("มีคนใช้เมาส์หรือคีย์บอร์ด") { Used = used; } } // พักแล้วทำต่อเอง
   public class NotReady : StopException { public NotReady(string m) : base(m) { } } // POS ยังไม่พร้อม
   public class NoSale : StopException { public NoSale(string m) : base(m) { } }
 
@@ -32,56 +33,110 @@ namespace PosSales {
     public class Tpl { public char C; public bool Bold; public int W; public double[] P; }
     class Set { public int H; public List<Tpl> L = new List<Tpl>(); }
     const float Px = 16.7f; const string Chars = "0123456789,./"; static readonly Dictionary<int, Set> cache = new Dictionary<int, Set>();
-    const string Data = @"b , 2 ffffffffffffffffffffffff633c6300ff94ccccffff
+    const string Data = @"b , 2 ffffffffffffffffffffffff00850000ff85bfd9ffff
+b , 3 ffffffffffffffffffffffffffffffffffff633cff6300ccff94f3ccccffffffff
+b , 3 ffffffffffffffffffffffffffffffffffffa300e6a30094ffbfccd9bfffffffff
+b , 3 ffffffffffffffffffffffffffffffffffffd900bfd90051fff394f3b1f3ffffff
 b . 2 ffffffffffffffffffffffff3c853c85ffffffffffff
 b . 2 ffffffffffffffffffffffff853c853cffffffffffff
+b . 3 ffffffffffffffffffffffffffffffffffffbf00e6bf00e6ffffffffffffffffff
+b . 3 ffffffffffffffffffffffffffffffffffffe600bfe600bfffffffffffffffffff
+b / 4 ffff74f3ffff74ffffbfb1ffff74e6ffff63ffffd9a3ffff85d9ffff51ffffffffffffffffffffffffffffff
+b / 4 ffffb1bfffff74fffff374ffffb1b1ffff74f3ffff74ffffbfa3ffff74e6ffffffffffffffffffffffffffff
+b / 4 ffffe685ffffa3d9ffff63ffffe674ffffb1bfffff74fffff363ffffb1b1ffffffffffffffffffffffffffff
+b / 4 ffffff63ffffd9a3ffff85e6ffff51ffffe685ffffa3d9ffff51ffffe674ffffffffffffffffffffffffffff
 b 0 5 f3510085ff743cf300cc0094ff00940094ff00510094ff00510094ff00947451f300ccf3510085ffffffffffffffffffffffffffffffff
 b 0 5 ff850051f3b100f33c946351ff51515151ff51005151ff51006351ff5151b100f33c94ff850051f3ffffffffffffffffffffffffffffff
-b 1 4 bf7463ff000051ffff0051ffff0051ffff0051ffff0051fff3003cff00000051ffffffffffffffffffffffff
-b 1 4 e6a33ccc510000ccff9400ccff9400ccff9400ccff9400ccff8500bf51000000ffffffffffffffffffffffff
+b 0 6 ffb10025d9ffe600bf8551ffa300ff9400ff9400ff9400cc9400ff9400cca300ff9400ffe600cc8551ffffb10025d9ffffffffffffffffffffffffffffffffffffff
+b 0 6 ffd92500b1ffff2585bf00f3d900cccc00cccc00cccc0094cc00cccc0094d900cccc00ccff2594bf00f3ffd92500b1ffffffffffffffffffffffffffffffffffffff
+b 1 4 d98525ff000000ffff5100ffff5100ffff5100ffff5100ffff3c00f300000000ffffffffffffffffffffffff
+b 1 5 e6a33cccff510000ccffff9400ccffff9400ccffff9400ccffff9400ccffff8500bfff51000000ccffffffffffffffffffffffffffffff
 b 1 5 f3b16394ff94000094ffffcc0094ffffcc0094ffffcc0094ffffcc0094ffffbf0085ff9400000094ffffffffffffffffffffffffffffff
-b 2 5 d9250085ff85ff6300d9ffff9400e6ffff8551fffff33cf3ffff94d9f394cc000000a325000000ccffffffffffffffffffffffffffffff
-b 3 5 d9250085ff74ff6300fffff33c00ffff510094ffffe66300ccfffff30094ffffff51cc2594ccbfffffffffffffffffffffffffffffffff
+b 1 5 ffbf7463ffcc000051ffffff0051ffffff0051ffffff0051ffffff0051fffff3003cffcc00000051ffffffffffffffffffffffffffffff
+b 2 5 f3510051f394f3a300a3ffffcc00b1ffffbf00f3ffff51d9ffffbfb1ff85f3000000636300000094ffffffffffffffffffffffffffffff
+b 2 5 ff850025d9b1d9d90063ffffff0074fffff300ccffff94a3ffffe685ff85ff51000000a300000051ffffffffffffffffffffffffffffff
+b 2 6 ffb10000b1ffe6a3f32500ffffffff5125ffffffff3c94ffffffcc63ffffffff74f3bfccff94000000d9d900000000ffffffffffffffffffffffffffffffffffffff
+b 2 6 ffd9250085ffff85ff6300d9ffffff9400e6ffffff8551fffffff33cf3ffffff94d9f394ffcc000000a3f325000000ccffffffffffffffffffffffffffffffffffff
 b 3 5 f3510051f385f3a300ccffff7400d9ff940051fffff3940094ffffff5151ffffff94942574ccb1ffffffffffffffffffffffffffffffff
 b 3 5 ff850025d9b1ccd90094ffffb100a3ffcc0000f3ffffb10051ffffff9400ffffffcc517451bfb1f3ffffffffffffffffffffffffffffff
+b 3 6 ffb10000b1ffe694f32551ffffffd90063ffffff0000ccffffffcc3c00f3ffffffcc00ccffffffff00f3b125b1bfd9ffffffffffffffffffffffffffffffffffffff
+b 3 6 ffd9250085ffff74ff6300fffffff33c00ffffff510094ffffffe66300ccfffffff30094ffffffff51ccd92594ccbfffffffffffffffffffffffffffffffffffffff
 b 4 5 ffffff6394ffffa30094ffd9940094f394cc0094a3f3cc00940000000000ffffcc0094ffffcc0094ffffffffffffffffffffffffffffff
-b 4 5 ffffffa351ffffd90051fff3b10051ff94f30051bfd9ff00515100000000ffffff0051ffffff0051ffffffffffffffffffffffffffffff
+b 4 6 ffffffa351ffffffd90051fffff3b10051ffff94f30051ffbfd9ff0051ff5100000000ccffffff0051ffffffff0051ffffffffffffffffffffffffffffffffffffff
+b 4 6 ffffffd900fffffff32500ffffffa35100ffffb1d95100ffe6b1ff5100ff940000000094ffffff5100ffffffff5100ffffffffffffffffffffffffffffffffffffff
+b 4 6 fffffff325ccffffff6300ccffffbf7400ccffd9b19400ccff94ff9400cccc0000000051ffffff9400ccffffff9400ccffffffffffffffffffffffffffffffffffff
+b 5 5 ff25000085e6000000bfb1e6ffffff63003cbfff00000000b1ffffbf3c51ffffffb1a325000094ffffffffffffffffffffffffffffffff
 b 5 5 ff7400003cff25000085e6b1ffffffa3002594ff6300000074ffffd96300ffffffe66374000074f3ffffffffffffffffffffffffffffff
+b 5 6 ffb1000000f3ff7400003cffff94ffffffffd9000074f3ffa300000025ffffffe69400ccfffffff351ffb1000051d9ffffffffffffffffffffffffffffffffffffff
+b 5 6 ffe6000000bfffb1000000f3ff94ffffffffff000063d9ffd900000000e6fffff3b10094ffffffff74d9d9000025bfffffffffffffffffffffffffffffffffffffff
 b 6 5 ffffb13c51ff7400a3f3a300ccffff25000025d90085d900740085ff00515125f300a3d90000a3ffffffffffffffffffffffffffffffff
 b 6 5 ffffcc6300ffb10085e6d90094ffff74002500b1513cf32525513cff51009400e63c63f33c0085f3ffffffffffffffffffffffffffffff
-b 6 5 ffffe67400ffd90051d9f32551ffffb1002500859400f363009400f39400cc00b18500ff740051e6ffffffffffffffffffffffffffffff
+b 6 6 ffffe67400ccffd90051d9fff32551ffffffb100250085ff9400f36300e69400f39400cccc00b18500ffff740051e6ffffffffffffffffffffffffffffffffffffff
+b 6 6 fffff3942594fff33c25bfffff6300f3ffffe600250051f3cc00bfa300b1cc00bfcc0094f30074bf00d9ffb10025ccffffffffffffffffffffffffffffffffffffff
+b 7 5 630000006300000000a3ffffff25e6ffffd93cffffffa385ffffff51d9fffff300ffffffb174ffffffffffffffffffffffffffffffffff
 b 7 5 a3000000005100000063ffffff74b1ffffff00f3ffffd93cffffff94a3ffffff3cd9ffffe625ffffffffffffffffffffffffffffffffff
+b 7 6 d900000000d99400000000ffffffffb174ffffffff63bfffffffff00f3ffffffcc63ffffffff85a3ffffffff25e6ffffffffffffffffffffffffffffffffffffffff
+b 7 6 ff00000000a3cc00000000d9ffffffe625ffffffffa385ffffffff63bfffffffff00ffffffffbf63ffffffff74b1ffffffffffffffffffffffffffffffffffffffff
 b 8 5 d9250051d9003cff3c940025f351b185002585fff3943c00bf3cccf3005100a3f3007494000063f3ffffffffffffffffffffffffffffff
 b 8 5 f3510025bf6300f385515100d99474bf000051ffff947400858594ff3c005163ff3c25bf25003cd9ffffffffffffffffffffffffffffff
-b 9 5 f33c00b1ff7485cc00e60094ff00940051ff00518500510085ffff7400e6d96300d9ff0074e6ffffffffffffffffffffffffffffffffff
+b 8 6 ff85000094ffa300bfbf00ff9400a3cc25ffe600003ce6ffffb194003cffbf51ff8500cc9425f38500e6d9510025b1ffffffffffffffffffffffffffffffffffffff
+b 8 6 ffb1000074f3d90085f300cccc0063ff00e6ff3c0025bfffffd9940000e6e600ffbf0094cc00d9bf00b1f374000085ffffffffffffffffffffffffffffffffffffff
+b 9 5 ff740085ffb13cf300b15151ff51515100f35100b1003c003cffffb100bfe69400b1ff0063ccffffffffffffffffffffffffffffffffff
+b 9 6 ffb10051f3ffe600f35174ff9400ff9400ff9400cc9400ccd925003c00f3ffffd90085fff3b10074ffff513cb1ffffffffffffffffffffffffffffffffffffffffff
+b 9 6 ffd90025d9ffff25bf9425ffcc00cccc00cccc0094cc0094f351005100bffffff33c3cffffbf3c3cf3ff942594f3ffffffffffffffffffffffffffffffffffffffff
+b 9 6 fff33c00b1ffff7485cc00e6ff0094ff0094ff0051ff0051ff8500510085ffffff7400e6ffd96300d9ffcc0074e6ffffffffffffffffffffffffffffffffffffffff
+r , 2 ffffffffffffffffffffffffffff2585e68525d9ffff
 r , 2 ffffffffffffffffffffffffffff743cf37463b1ffff
+r , 3 ffffffffffffffffffffffffffffffffffffffffffb100e6ff94d99485ffffffff
+r , 3 ffffffffffffffffffffffffffffffffffffffffffe600bfffcca3cc51f3ffffff
+r . 2 ffffffffffffffffffffffffffff25ccffffffffffff
 r . 2 ffffffffffffffffffffffffffff7494ffffffffffff
 r . 2 ffffffffffffffffffffffffffffb151ffffffffffff
-r / 3 ffffb1fff3b1ffb1f3ffb1fff3b1ffb1f3ffb1ffffb1ffffffffffffffffffffff
-r / 3 ffffb1ffffa3ffe6bfffb1ffffa3ffe6bfffb1ffffa3ffffffffffffffffffffff
+r . 2 ffffffffffffffffffffffffffffe600ffffffffffff
+r / 3 ffff94ffff94ffd9bfff94ffff94ffd9bfff94ffff94ffffffffffffffffffffff
+r / 4 ffffbfd9ffff94ffffff94ffffbfd9ffff94ffffff94ffffbfd9ffff94ffffffffffffffffffffffffffffff
+r / 4 fffff3a3ffffb1e6ffff94fffff3a3ffffb1e6ffff94fffff3a3ffffb1e6ffffffffffffffffffffffffffff
+r / 4 ffffff94ffffe6b1ffffa3f3ffff94ffffe6b1ffffa3f3ffff94ffffe6b1ffffffffffffffffffffffffffff
 r 0 5 f35100b1ff74a3f33cd900f3ffa39400ffffcc5100ffffcc5100f3ff949494a3f325ccf35100b1ffffffffffffffffffffffffffffffff
 r 0 5 ff850074ffb163ff74a363bfffd95151ccffff0051ccffff0063bfffcc51cc63ff6394ff850074ffffffffffffffffffffffffffffffff
-r 1 3 b125ffd900ffff00ffff00ffff00ffff00fff300f3000000ffffffffffffffffff
-r 1 3 cc51ccb13cccff51ccff51ccff51ccff51ccff3cbf000000ffffffffffffffffff
+r 0 6 ffb1003cf3ffe625f3b163ffa385ffff00ff9494ffff51cc9494ffff51cca385ffff00fff33cf3a351ffffb1003cf3ffffffffffffffffffffffffffffffffffffff
+r 0 6 ffd92500d9ffff25d9d925ffd93cffff63cccc51ffff9494cc51ffff9494d93cffff51ccff51d9d900f3ffd92500d9ffffffffffffffffffffffffffffffffffffff
+r 1 4 cc51ccffb13cccffff51ccffff51ccffff51ccffff51ccffff3cbfff000000ccffffffffffffffffffffffff
 r 1 4 e67494ffb18594ffff9494ffff9494ffff9494ffff9494ffff8585ff51000094ffffffffffffffffffffffff
-r 2 4 850025d974ffa325fffff300ffffd985ffff85f3ffbfd9ffbfd9ffff00000000ffffffffffffffffffffffff
-r 2 5 b10000b1ff63f3d900e6ffffff3cd9ffffff51ffffffa3d9ffffd9bfffffd9bfffffff3c000000b1ffffffffffffffffffffffffffffff
+r 1 4 f39463ffb1bf51ffffcc51ffffcc51ffffcc51ffffcc51ffffbf3cff94000051ffffffffffffffffffffffff
+r 1 4 ffb125ffccd900ffffff00ffffff00ffffff00ffffff00fffff300f3cc000000ffffffffffffffffffffffff
+r 2 5 d9250085ff85d9f325b1ffffff85a3ffffff74e6ffffd9a3fffff3a3fffff3a3ffffff7400000074ffffffffffffffffffffffffffffff
 r 2 5 f3510051f3b1b1ff6374ffffffbf63ffffffa3bffffff385ffffffa3f3ffffa3f3ffffb100000025ffffffffffffffffffffffffffffff
-r 3 4 d92500b174f3b151fff37494ff5100ccffffcc25ffffff51ffffe651000051d9ffffffffffffffffffffffff
+r 2 6 ff850025d9ffe674ffa325fffffffff300ffffffffd985ffffffff85f3ffffffbfd9ffffffbfd9ffffffd900000000e6ffffffffffffffffffffffffffffffffffff
+r 2 6 ffb10000b1ffff63f3d900e6ffffffff3cd9ffffffff51ffffffffa3d9ffffffd9bfffffffd9bffffffff33c000000b1ffffffffffffffffffffffffffffffffffff
+r 3 5 d92500b1ff74f3b151fffff37494ffff5100ccffffffcc25f3ffffff51ccffffe651ff000051d9ffffffffffffffffffffffffffffffff
 r 3 5 f3510085ff94d9e600ffffffa351ffff940094ffffffe63cccffffff9494fffff363e6630025bfffffffffffffffffffffffffffffffff
 r 3 5 ff850051f3cca3f33cccffffcc25f3ffcc0063f3fffff37494ffffffcc51ffffff94b1a3000094ffffffffffffffffffffffffffffffff
+r 3 5 ffb10025d9f374ff7494ffffe63cccffff0025e6ffffffa351ffffffff00ffffffcc74d9000074f3ffffffffffffffffffffffffffffff
 r 4 5 fffff325ffffffa300ffffbfd900fff3a3ff00ff94ffff00ff0000000000ffffff00ffffffff00ffffffffffffffffffffffffffffffff
-r 4 5 ffffff63ccffffbf25ccffe6b151ccff94ff51ccb1e6ff51cc5100000000ffffff51ccffffff51ccffffffffffffffffffffffffffffff
-r 5 4 ff510025ccccffff512594ffffd96385ffffff3cffffff51ffffcc94000085f3ffffffffffffffffffffffff
+r 4 6 ffffff63ccffffffbf25ccffffe6b151ccffff94ff51ccffb1e6ff51ccff5100000000ccffffff51ccffffffff51ccffffffffffffffffffffffffffffffffffffff
+r 4 6 ffffffa394ffffffd95194ffffff949494ffffa3f39494ffd9bfff9494ff940000000094ffffff9494ffffffff9494ffffffffffffffffffffffffffffffffffffff
+r 4 6 ffffffd951fffffff37451ffffffa3bf51ffffcccccc51fff3a3ffcc51ffcc0000000051ffffffcc51ffffffffcc51ffffffffffffffffffffffffffffffffffffff
+r 5 5 ff940000e6f3a3ffffff940074f3ffffe6943cffffffff74d9ffffff94ccffffe674ff510051e6ffffffffffffffffffffffffffffffff
 r 5 5 ffcc0000b1ff94ffffffcc0063d9fffff3b125e6ffffffb1a3ffffffcc94fffff385e6940025ccffffffffffffffffffffffffffffffff
+r 5 5 fff3000074ffa3f3fffff3003cbfffffffbf3cbfffffffe663ffffffff51ffffffa3bfcc0000a3ffffffffffffffffffffffffffffffff
+r 5 5 ffff510025ffccccffffff512594ffffffd96385ffffffff3cffffffff51ffffffcc94f3000085f3ffffffffffffffffffffffffffffff
 r 6 5 ffff940094ff743cccffb125f3ffff3c510025f300d9f3638500ffffbf637494ff74b1f3510085ffffffffffffffffffffffffffffffff
 r 6 5 ffffbf2551ffb100b1ffe600d9ffff853c2500cc51a3ff943c51ccfff300b163f3b174ff850051f3ffffffffffffffffffffffffffffff
-r 6 5 ffffd95100ffd90094f3ff25a3ffffbf005100a39474f3cc009494ffff3ce625e6d93cffb10025d9ffffffffffffffffffffffffffffff
+r 6 6 ffffd95100ffffd90094f3ffff25a3ffffffbf005100a3ff9474f3cc00f39494ffff3cd9e625e6d93cffffb10025d9ffffffffffffffffffffffffffffffffffffff
+r 6 6 fffff37400ccfff33c63e6ffff7463fffffff300630063ffcc3ce6e625bfcc51ffff85a3ff25ccf33ce6ffd92500b1ffffffffffffffffffffffffffffffffffffff
+r 7 5 850000008574f3ffb1d9ffffff85fffffff385ffffffb1ccffffff74fffffff374ffffffb1bfffffffffffffffffffffffffffffffffff
 r 7 5 bf0000003c85e6ffe6a3ffffffa3e6ffffff74ffffffe694ffffffa3d9ffffff63ffffffe685ffffffffffffffffffffffffffffffffff
+r 7 6 f300000000f3b1bfffff85ffffffffd9b1ffffffff85f3ffffffff74ffffffffd9a3ffffffff85e6ffffffff63ffffffffffffffffffffffffffffffffffffffffff
+r 7 6 ff3c000000bfe685ffff85ffffffffff85ffffffffbfbfffffffff74ffffffffff74ffffffffbfb1ffffffff74f3ffffffffffffffffffffffffffffffffffffffff
+r 8 5 b10000a3ff3ce6f325ff3cd9ff74ffd90063f3ffd9b15174ff63ffff51d900d9f363d9b1000085ffffffffffffffffffffffffffffffff
 r 8 5 d9250074ff63ccff63cc74b1ff85f3f33c3cd9fff3a3853cf374f3ff94a351b1ff94a3d9250063f3ffffffffffffffffffffffffffffff
 r 8 5 f3510051e6a394ffa394b174ffb1ccff7425b1ffffa3a325d9b1bfffcc639474ffcc63f351003cd9ffffffffffffffffffffffffffffff
+r 8 5 ff850025ccd963f3d951e63cf3e694ffb10085ffffbfb125b1e685fff325cc3cf3e63cff850025b1ffffffffffffffffffffffffffffff
 r 9 5 d9250085ff51d9f33ccc00ffff949400b1ff7494b100513ca3ffffcc00e6ffb100b1ff003cbfffffffffffffffffffffffffffffffffff
-r 9 5 ff850025d9cc63ffb1519494ffff00a33cf3e600f351007400ffffff5185ffe6633cf3940074f3ffffffffffffffffffffffffffffffff";
+r 9 5 f3510051f394a3ff749451ccffcc516374ffb151d925256363fffff300bfffcc3c74ff512594ffffffffffffffffffffffffffffffffff
+r 9 5 ff850025d9cc63ffb1519494ffff00a33cf3e600f351007400ffffff5185ffe6633cf3940074f3ffffffffffffffffffffffffffffffff
+r 9 6 ffb10000b1fff33cf3d925f3cc51ffff51ccd900d9f33cccff85007400d9ffffff943cfffff39400d9ffcc0063d9ffffffffffffffffffffffffffffffffffffffff";
     static Set Get(double k) {
       int key = Math.Abs(k - 1) < 0.004 ? 0 : (int)Math.Round(k * 200); Set s; if (cache.TryGetValue(key, out s)) return s; s = new Set();
       if (key != 0) { s.H = (int)Math.Round(11 * k); s.L = Render(Px * (float)k, s.H); cache[key] = s; return s; }
@@ -208,6 +263,10 @@ r 9 5 ff850025d9cc63ffb1519494ffff00a33cf3e600f351007400ffffff5185ffe6633cf39400
     public virtual Point Pos() { return Cursor.Position; }
     public virtual bool Esc() { return (GetAsyncKeyState(27) & 0x8000) != 0; }
     public virtual void Sleep(int ms) { Thread.Sleep(ms); }
+    // มีคนกดปุ่มคีย์บอร์ด (รวมเครื่องยิงบาร์โค้ด) หรือคลิกเมาส์ ตั้งแต่ถามครั้งก่อนไหม
+    public virtual bool Typed(bool mouseToo) { bool hit = false; for (int k = mouseToo ? 1 : 8; k < 255; k++) if (k != 27 && GetAsyncKeyState(k) != 0) hit = true; return hit; }
+    public virtual bool InFront() { return GetForegroundWindow() == main; }
+    public virtual void Reset() { ShowWindow(main, 6); Thread.Sleep(400); Front(); } // ย่อแล้วขยาย เมนูที่ค้างอยู่จะปิด
     public virtual bool Enabled() { return IsWindowEnabled(main); }
     public virtual Rectangle Main() { RECT r; GetWindowRect(main, out r); return Rectangle.Intersect(Rectangle.FromLTRB(r.L, r.T, r.R, r.B), Screen.FromHandle(main).WorkingArea); }
     public virtual Bitmap Grab() { Rectangle r = Main(); Bitmap b = new Bitmap(r.Width, r.Height, PixelFormat.Format32bppArgb); using (Graphics g = Graphics.FromImage(b)) g.CopyFromScreen(r.X, r.Y, 0, 0, r.Size); return b; }
@@ -258,9 +317,22 @@ r 9 5 ff850025d9cc63ffb1519494ffff00a33cf3e600f351007400ffffff5185ffe6633cf39400
   // ---------- ขั้นตอนตามที่ Boss บันทึกไว้ ----------
   public class Bot {
     const string Report = "4.14.2.รายงานสรุปยอดขายสินค้า-สรุปตามวันที่";
-    Ui u; Action<string> log; Point put; bool watch; public int LoadMs = 90000; public Bitmap LastShot;
+    Ui u; Action<string> log; Point put; bool watch, front = true; public int LoadMs = 90000, StillMs = 3000, UsedMs = 20000, PauseMaxMs = 900000; public Bitmap LastShot;
     public Bot(Ui ui, Action<string> logger) { u = ui; log = logger; }
-    void Check() { if (u.Esc()) throw new UserStop("กด Esc หยุดแล้ว"); if (watch) { Point p = u.Pos(); if (Math.Abs(p.X - put.X) > 12 || Math.Abs(p.Y - put.Y) > 12) throw new UserStop("มีคนขยับเมาส์ จึงหยุดให้ก่อน"); } }
+    void Check() {
+      if (u.Esc()) throw new UserStop("กด Esc หยุดแล้ว"); if (!watch) return;
+      if (u.Typed(false)) throw new Nudge(true); Point p = u.Pos(); if (Math.Abs(p.X - put.X) > 12 || Math.Abs(p.Y - put.Y) > 12) throw new Nudge(false);
+    }
+    // รอจนเมาส์นิ่ง: แค่เผลอโดนเมาส์รอ 3 วินาที ถ้าคลิกหรือพิมพ์ด้วยแปลว่าใช้เครื่องอยู่ รอ 20 วินาที
+    int paused; void Pause(bool used) {
+      log("พักไว้ก่อน มีคนใช้เครื่อง เดี๋ยวทำต่อเอง"); Point p = u.Pos(); int still = 0, beat = 0; u.Typed(true);
+      while (still < (used ? UsedMs : StillMs)) {
+        if (u.Esc()) throw new UserStop("กด Esc หยุดแล้ว"); u.Sleep(100); still += 100; paused += 100; beat += 100;
+        Point q = u.Pos(); if (Math.Abs(q.X - p.X) > 5 || Math.Abs(q.Y - p.Y) > 5) { p = q; still = 0; } if (u.Typed(true)) { used = true; still = 0; }
+        if (paused >= PauseMaxMs) throw new UserStop("มีคนใช้เครื่องต่อเนื่อง จะลองใหม่รอบหน้า"); if (beat >= 10000) { beat = 0; log("พักอยู่ รอเครื่องว่าง"); }
+      }
+      log("เครื่องว่างแล้ว ทำต่อ");
+    }
     void Wait(int ms) { for (int t = 0; t < ms; t += 50) { Check(); u.Sleep(50); } Check(); }
     void MoveTo(Point p) { Check(); watch = false; u.Move(p); u.Sleep(60); put = u.Pos(); watch = true; }
     static Point Mid(Rectangle r) { return new Point(r.X + r.Width / 2, r.Y + r.Height / 2); }
@@ -272,7 +344,7 @@ r 9 5 ff850025d9cc63ffb1519494ffff00a33cf3e600f351007400ffffff5185ffe6633cf39400
         if (t >= ms) throw new StopException("ไม่เจอ" + say + " จึงไม่คลิก"); Wait(400);
       }
     }
-    void Press(Point p, string name, string id, string say) { MoveTo(p); Wait(150); if (!u.Over(p, name, id)) throw new StopException("ตำแหน่ง" + say + "เปลี่ยนไป จึงไม่คลิก"); Check(); u.Click(); Wait(400); }
+    void Press(Point p, string name, string id, string say, bool free = false) { MoveTo(p); Wait(150); if (!u.Over(p, name, id)) throw new StopException("ตำแหน่ง" + say + "เปลี่ยนไป จึงไม่คลิก"); Check(); u.Click(); if (free) watch = false; Wait(400); }
     DateTime ReadDate(string pane) { for (int i = 0; i < 12; i++) { DateTime d; if (Dates.TryParse(u.Edit(pane), out d)) return d; Wait(300); } throw new StopException("อ่านช่อง \"" + pane + "\" ไม่ได้"); }
     void SetDate(string pane, DateTime want) {
       int fix = 0;
@@ -287,12 +359,20 @@ r 9 5 ff850025d9cc63ffb1519494ffff00a33cf3e600f351007400ffffff5185ffe6633cf39400
       }
       if (ReadDate(pane) != want) throw new StopException("เลือกวันที่ในปฏิทินไม่ตรง จึงไม่ประมวลผล");
     }
+    void CloseDialog() { watch = false; if (dialog) try { u.CloseDialog("รายงานสรุปยอดขายสินค้า-สรุปตามวันที่"); } catch (Exception) { } dialog = false; }
     public Sales Run(DateTime want) {
-      try { return Go(want); } catch (Exception) { watch = false; if (dialog) try { u.CloseDialog("รายงานสรุปยอดขายสินค้า-สรุปตามวันที่"); } catch (Exception) { } throw; }
+      bool again = false, retried = false;
+      for (; ; ) {
+        try { return Go(want, again); }
+        catch (Nudge e) { CloseDialog(); Pause(e.Used); }
+        catch (StopException e) { CloseDialog(); if (retried || LastShot != null || e is UserStop || e is NotReady || e is NoSale) throw; retried = true; log("สะดุด (" + e.Message + ") ลองใหม่อีกครั้ง"); u.Sleep(1500); }
+        catch (Exception) { CloseDialog(); throw; }
+        again = true;
+      }
     }
     bool dialog;
-    Sales Go(DateTime want) {
-      log("เปิดหน้าต่าง Sea & Hill"); u.Open(); Rectangle w = u.Main(); put = u.Pos(); watch = true;
+    Sales Go(DateTime want, bool again) {
+      log("เปิดหน้าต่าง Sea & Hill"); u.Open(); if (again) u.Reset(); Rectangle w = u.Main(); put = u.Pos(); u.Typed(true); watch = true;
       Func<int, int, Point?> at = delegate(int x, int y) { return new Point(w.X + x, w.Y + y); };
       log("เปิดเมนู 4.ขาย"); Press(Locate("4.ขาย", null, null, at(187, 32), 5000, "เมนู 4.ขาย"), "4.ขาย", null, "เมนู 4.ขาย");
       Point s = Locate("4.14.รายงานสรุป", null, null, at(263, 363), 5000, "เมนู 4.14"); MoveTo(s); Wait(700); // ชี้ค้างให้เมนูย่อยเปิดเอง
@@ -300,10 +380,14 @@ r 9 5 ff850025d9cc63ffb1519494ffff00a33cf3e600f351007400ffffff5185ffe6633cf39400
       dialog = true; Locate(null, "_processButton", null, null, 20000, "หน้าต่างเลือกวันที่");
       log("ตั้งวันที่ " + Dates.Pos(want)); SetDate("จากวันที่:", want); SetDate("ถึงวันที่:", want);
       if (ReadDate("จากวันที่:") != want || ReadDate("ถึงวันที่:") != want) throw new StopException("วันที่ไม่ตรง จึงไม่ประมวลผล");
-      log("กด Process"); Press(Locate(null, "_processButton", null, null, 5000, "ปุ่ม Process"), null, "_processButton", "ปุ่ม Process"); dialog = false;
-      MoveTo(new Point(w.Right - 4, w.Bottom - 60)); log("รอรายงาน"); Sales last = null; string why = ""; bool none = false;
+      log("กด Process"); Press(Locate(null, "_processButton", null, null, 5000, "ปุ่ม Process"), null, "_processButton", "ปุ่ม Process", true); dialog = false; // กดแล้วไม่ต้องใช้เมาส์อีก
+      MoveTo(new Point(w.Right - 4, w.Bottom - 60)); watch = false; log("รอรายงาน ขยับเมาส์ได้"); Sales last = null; string why = ""; bool none = false;
       for (int t = 0; t < LoadMs; t += 1500) { // ต้องอ่านได้เหมือนกัน 2 ครั้งติดกัน และวันที่ในรายงานต้องตรง
-        Wait(1500); if (LastShot != null) LastShot.Dispose(); LastShot = u.Grab();
+        Wait(1500);
+        if (!u.InFront()) { // มีหน้าต่างอื่นบังรายงาน รอเครื่องว่างแล้วดึงกลับมา ไม่นับเวลารอ
+          if (!front) { u.Typed(true); Pause(true); try { u.Reset(); } catch (NotReady) { } front = true; } else { front = false; log("มีหน้าต่างอื่นบังรายงาน"); } t -= 1500; continue;
+        }
+        front = true; if (LastShot != null) LastShot.Dispose(); LastShot = u.Grab();
         try { Sales x = Reader.Read(LastShot); none = false; if (x.Date != want) { why = "รายงานบนจอเป็นวันที่ " + Dates.Pos(x.Date); last = null; continue; } if (x.Same(last)) { Close(w); return x; } last = x; } catch (StopException e) { if (e is UserStop) throw; none = e is NoSale; why = e.Message; last = null; }
       }
       if (none) { Close(w); throw new NoSale(why); } throw new StopException("รอรายงานแล้วใช้ไม่ได้: " + why);
