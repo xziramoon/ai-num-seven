@@ -1,5 +1,6 @@
 name: font-lab
 on: { push: { branches: [font-lab] } }
+permissions: { contents: write }
 jobs:
   fit:
     runs-on: windows-latest
@@ -13,7 +14,5 @@ jobs:
           $ref = 'System','System.Core','System.Windows.Forms','System.Drawing','UIAutomationClient','UIAutomationTypes','WindowsBase'
           Add-Type -Path pos\PosPull.cs,lab\Lab.cs -IgnoreWarnings -ReferencedAssemblies $ref
           [Lab]::Save(1, 1000, "$PWD\sim\k100"); [Lab]::Save(1.02, 60, "$PWD\sim\k102"); [Lab]::Save(0.9, 60, "$PWD\sim\k090"); [Lab]::Save(1.25, 60, "$PWD\sim\k125"); [Lab]::Save(1.5, 60, "$PWD\sim\k150")
-          foreach ($k in 1.02, 0.9, 1.25, 1.5) { $n = 'k{0:000}' -f [int]($k * 100); $ok = 0; Get-ChildItem "sim\$n" | ForEach-Object { $b = New-Object System.Drawing.Bitmap $_.FullName; try { $s = [PosSales.Reader]::Read($b); if ($_.BaseName.Split('_')[1] -eq $s.Net.ToString('0.00') -and $_.BaseName.Split('_')[2] -eq $s.Date.ToString('yyyyMMdd', [cultureinfo]::InvariantCulture)) { $ok++ } else { Write-Host "RES WRONG $n $_" } } catch { Write-Host "RES $n $_" }; $b.Dispose() }; Write-Host "RES $n ok $ok" }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: sim, path: sim }
+          git config user.name lab; git config user.email lab@users.noreply.github.com
+          git checkout --orphan font-lab-data; git rm -rfq --cached . ; git add sim; git commit -qm sim; git push -qf origin font-lab-data
