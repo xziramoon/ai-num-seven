@@ -1,0 +1,14 @@
+name: font-lab
+on: { push: { branches: [font-lab] } }
+jobs:
+  fit:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          try { Add-WindowsCapability -Online -Name 'Language.Fonts.Thai~~~und-THAI~0.0.1.0' | Out-String | Write-Host } catch { Write-Host "cap: $_" }
+          Get-ChildItem C:\Windows\Fonts | Where-Object Name -match 'angsa|upc|cordia|browa' | Select-Object -Expand Name
+          Add-Type -Path lab\Fit.cs -ReferencedAssemblies System, System.Core, System.Drawing
+          [Fit]::Main2((Resolve-Path pos\PosPull.cs))
