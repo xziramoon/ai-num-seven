@@ -28,8 +28,13 @@ function checkConfig(c, hasToken) {
   return '';
 }
 const recipients = c => idOk(c.owner) ? ['owner'] : [];
+const spanText = (t) => { const [y, m, d] = t.to.split('-').map(Number); return `${d > 1 ? '1–' : ''}${d} ${MONTHS[m - 1]} ${y + 543}`; };
+function monthText(t) { // ยอดสะสมต้นเดือนถึงเมื่อวาน ถ้าได้ไม่ครบต้องบอกตรงๆ
+  if (!t) return ''; if (t.error) return '\n\nยอดสะสมเดือนนี้: ยังนับไม่ครบ\n';
+  return `\n\nยอดสะสม ${spanText(t)}\nสุทธิ ${money(t.net)} บาท\nก่อนลด ${money(t.goods)} / ส่วนลด ${money(t.discount)}${t.empty.length ? '\nไม่มียอดขายวันที่ ' + t.empty.join(', ') : ''}\n`;
+}
 function message(s, now, late) {
-  return `ยอดขาย${thai(s.date)}${late ? ' (ส่งย้อนหลัง)' : ''}\nสุทธิ ${money(s.net)} บาท\nก่อนลด ${money(s.goods)} / ส่วนลด ${money(s.discount)}\nดึงข้อมูลเมื่อ ${p2(now.getDate())}/${p2(now.getMonth() + 1)}/${now.getFullYear() + 543} ${p2(now.getHours())}:${p2(now.getMinutes())} น.`;
+  return `ยอดขาย${thai(s.date)}${late ? ' (ส่งย้อนหลัง)' : ''}\nสุทธิ ${money(s.net)} บาท\nก่อนลด ${money(s.goods)} / ส่วนลด ${money(s.discount)}${monthText(s.month)}\nดึงข้อมูลเมื่อ ${p2(now.getDate())}/${p2(now.getMonth() + 1)}/${now.getFullYear() + 543} ${p2(now.getHours())}:${p2(now.getMinutes())} น.`;
 }
 
 // Each day owns an immutable recipient and retry key until reviewed.
@@ -125,4 +130,4 @@ class Auto {
   }
   prune(now) { const old = addDays(key(now), -40); for (const k of Object.keys(this.s.days)) if (k < old && (this.peek(k).skip || (this.peek(k).done && this.peek(k).done !== 'nosale'))) delete this.s.days[k]; }
 }
-module.exports = { Auto, key, addDays, thai, hm, money, idOk, message, cleanConfig, checkConfig, recipients };
+module.exports = { Auto, key, addDays, thai, hm, money, spanText, idOk, message, cleanConfig, checkConfig, recipients };

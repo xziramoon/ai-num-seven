@@ -23,8 +23,8 @@ namespace PosSales {
   public class NoSale : StopException { public NoSale(string m) : base(m) { } }
 
   public class Sales {
-    public DateTime Date; public decimal Goods, Discount, After, Exempt, PreTax, Vat, Incl, Zero, Net; public Rectangle Page;
-    public bool Same(Sales o) { return o != null && Date == o.Date && Goods == o.Goods && Discount == o.Discount && Net == o.Net && Vat == o.Vat; }
+    public DateTime Date; public decimal Goods, Discount, After, Exempt, PreTax, Vat, Incl, Zero, Net; public Rectangle Page; public List<Sales> Rows = new List<Sales>(); // Rows = รายวัน ใช้กับรายงานหลายวัน
+    public bool Same(Sales o) { if (o != null && Rows.Count != o.Rows.Count) return false; if (o != null) for (int i = 0; i < Rows.Count; i++) if (!Rows[i].Same(o.Rows[i])) return false; return o != null && Date == o.Date && Goods == o.Goods && Discount == o.Discount && Net == o.Net && Vat == o.Vat; }
   }
 
   // ---------- อ่านตัวเลขจากภาพรายงาน ----------
@@ -445,7 +445,14 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
       }
       return v;
     }
-    public static Sales Read(Bitmap b) {
+    static Sales Make(decimal?[] r, DateTime dt) {
+      if (!r[0].HasValue || !r[8].HasValue) throw new StopException("ไม่เจอช่องมูลค่าสินค้าหรือมูลค่าสุทธิ");
+      Sales s = new Sales(); s.Date = dt; s.Goods = r[0].Value; s.Discount = r[1] ?? 0; s.After = r[2] ?? 0; s.Exempt = r[3] ?? 0; s.PreTax = r[4] ?? 0; s.Vat = r[5] ?? 0; s.Incl = r[6] ?? 0; s.Zero = r[7] ?? 0; s.Net = r[8].Value; return s;
+    }
+    static void Balance(Sales s, decimal tol) { if (s.Goods - s.Discount != s.After || Math.Abs(s.PreTax + s.Vat - s.Incl) > tol || Math.Abs(s.Exempt + s.Incl + s.Zero - s.Net) > tol) throw new StopException("ตัวเลขในรายงานบวกลบไม่ลงตัว จึงไม่ใช้"); }
+    public static Sales Read(Bitmap b) { return Read(b, false); }
+    // many = รายงานหลายวัน: อ่านทุกแถว แล้วทุกช่องต้องรวมเท่า Grand Total
+    public static Sales Read(Bitmap b, bool many) {
       byte[] g = Gray(b); int W = b.Width; List<int[]> lines = new List<int[]>();
       for (int y = 0; y < b.Height; y++) { int run = 0; for (int x = 0; x <= W; x++) { if (x < W && g[y * W + x] < 165) run++; else { if (run >= 700) lines.Add(new int[] { y, x - run, run }); run = 0; } } }
       int[] a1 = null, a2 = null, a3 = null; // ตารางมีเส้นนอน 3 เส้นยาวเท่ากัน
@@ -454,14 +461,17 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
       double k = Math.Abs(a2[2] - 1166) <= 2 ? 1 : a2[2] / 1166.0; if (k < 0.93 || k > 1.08) throw new StopException("รายงานบนจอเล็กหรือใหญ่เกินไป ให้ตั้งเป็น Page Width และเปิดหน้าต่างเต็มจอ");
       Set set = Get(); UsedZoom = false; Table = new Rectangle(a2[1], a1[0], a2[2], a3[0] - a1[0] + 2); int H = (int)Math.Round(11 * k), left = a2[1], right = left + a2[2] - 1; List<int> tops = new List<int>(); int last = -99;
       for (int y = a2[0] + 1; y < a3[0]; y++) { int ink = 0; for (int x = left; x <= right; x++) if (g[y * W + x] < 200) ink++; if (ink == 0 || ink > (right - left) * 0.7) continue; if (y - last > 1) tops.Add(y); last = y; } // แถวที่ดำเกือบทั้งแถวคือขอบเส้นตาราง
-      if (tops.Count < 2) throw new NoSale("รายงานไม่มียอดของวันที่เลือก"); if (tops.Count > 2) throw new StopException("รายงานมีมากกว่า 1 วัน");
-      List<Tok> t1 = Tokens(g, W, left, right, tops[0], H, k), t2 = Tokens(g, W, left, right, tops[1], H, k); if (t1.Count == 0) throw new StopException("อ่านแถวข้อมูลไม่ได้");
-      string ds = Str(g, W, t1[0], tops[0], set, false, k); DateTime dt; if (!Dates.TryParse(ds, out dt)) throw new StopException("อ่านวันที่ในรายงานไม่ได้: " + ds);
-      decimal?[] r1 = Row(g, W, t1, 1, left, k, tops[0], set, false), r2 = Row(g, W, t2, 0, left, k, tops[1], set, true);
-      for (int i = 0; i < 9; i++) if (r1[i] != r2[i]) throw new StopException("ยอดในแถววันที่ไม่ตรงกับ Grand Total");
-      if (!r1[0].HasValue || !r1[8].HasValue) throw new StopException("ไม่เจอช่องมูลค่าสินค้าหรือมูลค่าสุทธิ");
-      Sales s = new Sales(); s.Date = dt; s.Goods = r1[0].Value; s.Discount = r1[1] ?? 0; s.After = r1[2] ?? 0; s.Exempt = r1[3] ?? 0; s.PreTax = r1[4] ?? 0; s.Vat = r1[5] ?? 0; s.Incl = r1[6] ?? 0; s.Zero = r1[7] ?? 0; s.Net = r1[8].Value;
-      if (s.Goods - s.Discount != s.After || Math.Abs(s.PreTax + s.Vat - s.Incl) > 0.01m || Math.Abs(s.Exempt + s.Incl + s.Zero - s.Net) > 0.01m) throw new StopException("ตัวเลขในรายงานบวกลบไม่ลงตัว จึงไม่ใช้");
+      if (tops.Count < 2) throw new NoSale("รายงานไม่มียอดของวันที่เลือก"); if (tops.Count > 2 && !many) throw new StopException("รายงานมีมากกว่า 1 วัน");
+      int n = tops.Count - 1; List<Sales> rows = new List<Sales>(); decimal[] sum = new decimal[9];
+      for (int q = 0; q < n; q++) {
+        List<Tok> t1 = Tokens(g, W, left, right, tops[q], H, k); if (t1.Count == 0) throw new StopException("อ่านแถวข้อมูลไม่ได้");
+        string ds = Str(g, W, t1[0], tops[q], set, false, k); DateTime dt; if (!Dates.TryParse(ds, out dt)) throw new StopException("อ่านวันที่ในรายงานไม่ได้: " + ds);
+        if (rows.Count > 0 && dt <= rows[rows.Count - 1].Date) throw new StopException("วันที่ในรายงานไม่เรียงกัน");
+        decimal?[] r = Row(g, W, t1, 1, left, k, tops[q], set, false); Sales one = Make(r, dt); Balance(one, 0.01m); rows.Add(one); for (int i = 0; i < 9; i++) sum[i] += r[i] ?? 0;
+      }
+      decimal?[] all = Row(g, W, Tokens(g, W, left, right, tops[n], H, k), 0, left, k, tops[n], set, true);
+      for (int i = 0; i < 9; i++) if (sum[i] != (all[i] ?? 0)) throw new StopException("ยอดในแถววันที่ไม่ตรงกับ Grand Total");
+      Sales s = Make(all, rows[n - 1].Date); Balance(s, 0.01m * n); if (many) s.Rows = rows;
       int bx = Math.Max(0, left - (int)(58 * k)), by = Math.Max(0, a1[0] - (int)(188 * k)); s.Page = Rectangle.Intersect(new Rectangle(bx, by, (int)(1280 * k), a3[0] + 20 - by), new Rectangle(0, 0, b.Width, b.Height)); return s;
     }
   }
@@ -589,10 +599,11 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
       if (ReadDate(pane) != want) throw new StopException("เลือกวันที่ในปฏิทินไม่ตรง จึงไม่ประมวลผล");
     }
     void CloseDialog() { watch = false; if (dialog) try { u.CloseDialog("รายงานสรุปยอดขายสินค้า-สรุปตามวันที่"); } catch (Exception) { } dialog = false; }
-    public Sales Run(DateTime want) {
+    public Sales Run(DateTime want) { return Run(want, want); }
+    public Sales Run(DateTime from, DateTime want) {
       bool again = false, retried = false;
       for (; ; ) {
-        try { return Go(want, again); }
+        try { return Go(from, want, again); }
         catch (Nudge e) { CloseDialog(); Pause(e.Used); }
         catch (StopException e) { CloseDialog(); if (retried || LastShot != null || e is UserStop || e is NotReady || e is NoSale) throw; retried = true; log("สะดุด (" + e.Message + ") ลองใหม่อีกครั้ง"); u.Sleep(1500); }
         catch (Exception) { CloseDialog(); throw; }
@@ -600,15 +611,15 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
       }
     }
     bool dialog;
-    Sales Go(DateTime want, bool again) {
+    Sales Go(DateTime from, DateTime want, bool again) {
       log("เปิดหน้าต่าง Sea & Hill"); u.Open(); if (again) u.Reset(); Rectangle w = u.Main(); put = u.Pos(); u.Typed(true); watch = true;
       Func<int, int, Point?> at = delegate(int x, int y) { return new Point(w.X + x, w.Y + y); };
       log("เปิดเมนู 4.ขาย"); Press(Locate("4.ขาย", null, null, at(187, 32), 5000, "เมนู 4.ขาย"), "4.ขาย", null, "เมนู 4.ขาย");
       Point s = Locate("4.14.รายงานสรุป", null, null, at(263, 363), 5000, "เมนู 4.14"); MoveTo(s); Wait(700); // ชี้ค้างให้เมนูย่อยเปิดเอง
       log("เลือกรายงาน 4.14.2"); Point r = Locate(Report, null, null, at(523, 387), 8000, "รายงาน 4.14.2"); Press(r, Report, null, "รายงาน 4.14.2");
       dialog = true; Locate(null, "_processButton", null, null, 20000, "หน้าต่างเลือกวันที่");
-      log("ตั้งวันที่ " + Dates.Pos(want)); SetDate("จากวันที่:", want); SetDate("ถึงวันที่:", want);
-      if (ReadDate("จากวันที่:") != want || ReadDate("ถึงวันที่:") != want) throw new StopException("วันที่ไม่ตรง จึงไม่ประมวลผล");
+      bool many = from != want; log("ตั้งวันที่ " + (many ? Dates.Pos(from) + " ถึง " : "") + Dates.Pos(want)); SetDate("จากวันที่:", from); SetDate("ถึงวันที่:", want);
+      if (ReadDate("จากวันที่:") != from || ReadDate("ถึงวันที่:") != want) throw new StopException("วันที่ไม่ตรง จึงไม่ประมวลผล");
       log("กด Process"); Press(Locate(null, "_processButton", null, null, 5000, "ปุ่ม Process"), null, "_processButton", "ปุ่ม Process", true); dialog = false; // กดแล้วไม่ต้องใช้เมาส์อีก
       MoveTo(new Point(w.Right - 4, w.Bottom - 60)); watch = false; log("รอรายงาน ขยับเมาส์ได้"); Sales last = null; string why = ""; bool none = false; int blur = 0;
       for (int t = 0; t < LoadMs; t += 1500) { // ต้องอ่านได้เหมือนกัน 2 ครั้งติดกัน และวันที่ในรายงานต้องตรง
@@ -617,7 +628,7 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
           if (!front) { u.Typed(true); Pause(true); try { u.Reset(); } catch (NotReady) { } front = true; } else { front = false; log("มีหน้าต่างอื่นบังรายงาน"); } t -= 1500; continue;
         }
         front = true; if (LastShot != null) LastShot.Dispose(); LastShot = u.Grab();
-        try { Sales x = Reader.Read(LastShot); none = false; if (x.Date != want) { why = "รายงานบนจอเป็นวันที่ " + Dates.Pos(x.Date); last = null; continue; } if (x.Same(last)) { if (Reader.UsedZoom) log("ซูมภาพแล้วอ่านออก"); Close(w); return x; } last = x; } catch (StopException e) { if (e is UserStop) throw; none = e is NoSale; why = e.Message; last = null; if (!none && !why.StartsWith("ยังไม่เห็นตาราง") && ++blur >= 6) break; }
+        try { Sales x = Reader.Read(LastShot, many); none = false; if (many ? x.Rows[0].Date < from || x.Date > want : x.Date != want) { why = "รายงานบนจอเป็นวันที่ " + Dates.Pos(x.Date); last = null; continue; } if (x.Same(last)) { if (Reader.UsedZoom) log("ซูมภาพแล้วอ่านออก"); Close(w); return x; } last = x; } catch (StopException e) { if (e is UserStop) throw; none = e is NoSale; why = e.Message; last = null; if (!none && !why.StartsWith("ยังไม่เห็นตาราง") && ++blur >= 6) break; }
       }
       if (none) { Close(w); throw new NoSale(why); } throw new StopException("รอรายงานแล้วใช้ไม่ได้: " + why);
     }
@@ -630,13 +641,13 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
     static StreamWriter o;
     static string Q(string s) { StringBuilder b = new StringBuilder("\""); foreach (char c in s ?? "") { if (c == '"' || c == '\\') b.Append('\\').Append(c); else if (c < 32) b.Append(' '); else b.Append(c); } return b.Append('"').ToString(); }
     static string M(decimal d) { return d.ToString("0.00", CultureInfo.InvariantCulture); }
-    public static int Run(string day, string dir) {
+    public static int Run(string from, string day, string dir) {
       o = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)); o.AutoFlush = true; Bot bot = null;
       try {
         try { SetProcessDPIAware(); } catch (EntryPointNotFoundException) { }
-        DateTime d = DateTime.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture); bot = new Bot(new Ui(), delegate(string s) { o.WriteLine("{\"t\":\"stage\",\"msg\":" + Q(s) + "}"); });
-        Sales r = bot.Run(d); string png = Save(bot, dir, "sales-" + day, r.Page);
-        o.WriteLine("{\"t\":\"ok\",\"date\":" + Q(r.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) + ",\"goods\":" + M(r.Goods) + ",\"discount\":" + M(r.Discount) + ",\"net\":" + M(r.Net) + ",\"image\":" + Q(png) + "}"); return 0;
+        DateTime f = DateTime.ParseExact(from, "yyyy-MM-dd", CultureInfo.InvariantCulture), d = DateTime.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture); bot = new Bot(new Ui(), delegate(string s) { o.WriteLine("{\"t\":\"stage\",\"msg\":" + Q(s) + "}"); });
+        Sales r = bot.Run(f, d); bool many = f != d; string png = Save(bot, dir, (many ? "month-" + from + "-" : "sales-") + day, r.Page); StringBuilder rows = new StringBuilder(); foreach (Sales x in r.Rows) rows.Append(rows.Length > 0 ? "," : "").Append("{\"date\":" + Q(x.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) + ",\"goods\":" + M(x.Goods) + ",\"discount\":" + M(x.Discount) + ",\"net\":" + M(x.Net) + "}");
+        o.WriteLine("{\"t\":\"ok\",\"date\":" + Q(many ? day : r.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) + ",\"rows\":[" + rows + "],\"goods\":" + M(r.Goods) + ",\"discount\":" + M(r.Discount) + ",\"net\":" + M(r.Net) + ",\"image\":" + Q(png) + "}"); return 0;
       } catch (StopException e) { Fail(e is UserStop ? "user" : e is NotReady ? "notready" : e is NoSale ? "nosale" : "stop", e.Message, bot, dir, day); return 1; }
       catch (Exception e) { Fail("stop", "ข้อผิดพลาด " + e.GetType().Name + ": " + e.Message, bot, dir, day); return 1; }
     }

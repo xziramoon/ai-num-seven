@@ -17,9 +17,10 @@ function render(s) {
   if ($('net').clientWidth && $('net').scrollWidth > $('net').clientWidth)
     $('net').style.fontSize = Math.floor(46 * $('net').clientWidth / $('net').scrollWidth)+'px';
   $('sub').textContent = s.last ? 'ก่อนลด '+s.last.goodsText+'  ส่วนลด '+s.last.discountText : '';
+  $('month').textContent = s.last?.monthText || 'ยอดสะสมจะขึ้นหลังดึงยอด';
   $('conn').textContent = s.conn ? s.conn.text : s.cfg.owner && s.hasToken ? 'ยังไม่ได้ทดสอบ LINE' : 'ยังไม่ได้ตั้งค่า LINE';
   $('conn').className = s.conn ? (s.conn.ok ? 'ok' : 'bad') : '';
-  for (const id of ['auto','pull','ok','test','delYes']) $(id).disabled = s.busy;
+  for (const id of ['auto','pull','ok','test','delYes','recount']) $(id).disabled = s.busy;
   $('copy').disabled = !s.last || s.busy;
   $('send').disabled = s.busy || !s.last?.available;
   $('update').textContent = 'v'+s.version+' • '+({ready:'ติดตั้งรุ่นใหม่',latest:'รุ่นล่าสุด',downloading:'กำลังดาวน์โหลด',error:'ลองอัปเดตใหม่'}[s.update.status] || 'ตรวจอัปเดต');
@@ -98,6 +99,7 @@ $('friendOk').onclick = () => $('friendBox').close();
 $('delNo').onclick = () => $('confirmDel').close();
 $('delYes').onclick = async () => { $('confirmDel').close(); const r = await api.remove(delKey); if (r.error) say(r.error); };
 $('pull').onclick = async () => { const r = await api.pull(); if (r.error) say(r.error); };
+$('recount').onclick = async () => { const r = await api.recount(); if (r.error) say(r.error); };
 $('send').onclick = async () => {
   ticket = await api.preview();
   if (!ticket) {settings(true); say('ตรวจผู้รับและ token ก่อนส่ง'); return;}

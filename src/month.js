@@ -1,0 +1,32 @@
+'use strict';
+// ยอดสะสมตั้งแต่วันที่ 1 ถึงเมื่อวาน: จำยอดรายวันไว้ ดึงเฉพาะวันที่ยังขาด (คิดเป็นสตางค์ กันเศษเพี้ยน)
+const { addDays } = require('./auto');
+const SPAN = 8, F = ['net', 'goods', 'discount'], sat = (n) => Math.round(n * 100);
+const first = (k) => k.slice(0, 8) + '01';
+function range(a, b) { const r = []; for (let k = a; k <= b; k = addDays(k, 1)) r.push(k); return r; }
+const missing = (days, day) => range(first(day), day).filter((k) => !days[k]);
+// ช่วงถัดไปที่ต้องดึง ต้องมีอย่างน้อย 2 วันเพื่อให้รู้ว่าวันไหนไม่มียอด
+function next(days, day) {
+  const m = missing(days, day)[0]; if (!m) return null;
+  let from = m, to = addDays(m, SPAN - 1); if (to > day) to = day;
+  if (from === to) { if (from > first(day)) from = addDays(from, -1); else to = addDays(to, 1); }
+  return { from, to };
+}
+const cell = (s) => Object.fromEntries(F.map((f) => [f, sat(s[f])]));
+function add(days, s) { days[s.date] = cell(s); }
+// รับรายงานหลายวัน: วันที่ไม่มีแถวในรายงาน = วันนั้นไม่มียอด (ยอดรวมในรายงานตรวจแล้วว่าตรง)
+function absorb(days, r, day) {
+  const got = Object.fromEntries(r.rows.map((x) => [x.date, cell(x)]));
+  if (days[day] && r.from <= day && day <= r.to && JSON.stringify(got[day]) !== JSON.stringify(days[day])) return 'ยอดเมื่อวานในรายงานหลายวันไม่ตรงกับรายงานวันเดียว';
+  for (const k of range(r.from, r.to)) days[k] = got[k] || { net: 0, goods: 0, discount: 0, empty: true };
+  return '';
+}
+function total(days, day) {
+  const ks = range(first(day), day); if (ks.some((k) => !days[k])) return null;
+  const t = { from: first(day), to: day, empty: ks.filter((k) => days[k].empty).map((k) => Number(k.slice(8))) };
+  for (const f of F) t[f] = ks.reduce((s, k) => s + days[k][f], 0) / 100; return t;
+}
+function clear(days, day) { for (const k of Object.keys(days)) if (k.startsWith(day.slice(0, 8))) delete days[k]; }
+const cellOk = (d) => d && F.every((f) => Number.isSafeInteger(d[f]));
+const load = (o) => Object.fromEntries(Object.entries((o && o.days) || {}).filter(([k, v]) => /^\d{4}-\d\d-\d\d$/.test(k) && cellOk(v)));
+module.exports = { next, add, absorb, total, clear, load, missing };

@@ -41,6 +41,9 @@ class T {
     Go("Esc หยุดจริง", good, f => f.esc = n => n > 15, (r, f, l) => r.StartsWith("UserStop") && f.st != "report");
     Go("ใช้เครื่องไม่เลิก", good, f => f.keys = n => n > 10, (r, f, l) => r.StartsWith("UserStop"));
     Go("เมนูสะดุดครั้งแรก", good, f => f.fails = 30, (r, f, l) => done(r, f, l) && f.opens == 2);
+    { DateTime a1 = new DateTime(2026, 12, 9), a2 = new DateTime(2026, 12, 16); string f0 = System.IO.Directory.GetFiles(a[0] + "/months", "closed*")[0], f1 = System.IO.Directory.GetFiles(a[0] + "/months", "bad*")[0];
+      Fake f = new Fake { from = new DateTime(2027, 1, 2), to = new DateTime(2027, 1, 2), rep = new Bitmap(f0) }; Bot b = new Bot(f, delegate(string s) { }); b.LoadMs = 6000; Sales r = b.Run(a1, a2); bool ok = r.Rows.Count == 6 && f.from == a1 && f.to == a2; if (!ok) bad++; Console.WriteLine((ok ? "ok  " : "FAIL ") + "รายงานหลายวัน มีวันปิด");
+      f = new Fake { from = a1, to = a1, rep = new Bitmap(f1) }; b = new Bot(f, delegate(string s) { }); b.LoadMs = 6000; ok = false; try { b.Run(new DateTime(2026, 12, 1), new DateTime(2026, 12, 8)); } catch (StopException) { ok = true; } if (!ok) bad++; Console.WriteLine((ok ? "ok  " : "FAIL ") + "รายงานหลายวันรวมไม่ตรง ไม่ใช้"); }
     Go("ตัวเลขไม่ลงตัว ไม่ใช้", mis, null, (r, f, l) => r.StartsWith("StopException"));
     Console.WriteLine(bad == 0 ? "bot ผ่านทั้งหมด" : "bot พลาด " + bad); return bad;
   }

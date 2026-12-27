@@ -1,8 +1,8 @@
 'use strict';
 const { app, BrowserWindow, Tray, Menu, ipcMain, powerMonitor, safeStorage, clipboard, shell, nativeImage, Notification, screen } = require('electron');
 const path = require('path'), fs = require('fs'), crypto = require('crypto');
-const { Auto, key, addDays, thai, hm, money, message, cleanConfig, checkConfig, recipients } = require('./auto');
-const line = require('./line'), store = require('./store'), { pull } = require('./puller'), { createUpdater } = require('./updater');
+const { Auto, key, addDays, thai, hm, money, message, spanText, cleanConfig, checkConfig, recipients } = require('./auto');
+const month = require('./month'), line = require('./line'), store = require('./store'), { pull } = require('./puller'), { createUpdater } = require('./updater');
 const NAME = 'ไอ้หนุ่มเซเว่น', TICK_MS = 10000, FAKE = !app.isPackaged && process.env.SEVEN_FAKE; // FAKE ใช้ตอนทดสอบเท่านั้น
 if (FAKE) app.setPath('userData', fs.mkdtempSync(path.join(app.getPath('temp'), 'seven-fake-')));
 let win, warnWin, tray, auto, upd = null, busy = false, quitting = false, locked = false, last = null, live = { mood: 'idle', text: '' };
@@ -48,6 +48,7 @@ function state() {
       !c.owner ? 'ยังไม่ได้ใส่ไลน์ที่รับยอด ดูหน้าตั้งค่า' : auto.s.pause ||
       (history.some(x=>x.problem) ? 'มีรายการต้องตรวจสอบ ดูประวัติด้านล่าง' : ''),
     last:last && {dayText:thai(last.date),netText:money(last.net),goodsText:money(last.goods),discountText:money(last.discount),
+      monthText:!last.month ? '' : last.month.error ? 'ยอดสะสม: '+last.month.error : 'สะสม '+spanText(last.month)+'  '+money(last.month.net)+' บาท',
       available:last.date === yesterday() && !storageFault},
     plan:plan.why || 'กำลังจะทำงาน', range:hm(c.from)+'–'+hm(c.to) };
 }
@@ -85,7 +86,7 @@ async function barOpen() {
   bar = new BrowserWindow({ x: a.x + a.width - 372, y: a.y + a.height - 70, width: 364, height: 62, frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, focusable: false, show: false, backgroundColor: '#2a100e', webPreferences: { sandbox: true, contextIsolation: true } });
   lock(bar); bar.setIgnoreMouseEvents(true); bar.setAlwaysOnTop(true, 'screen-saver'); const mine = bar; await mine.loadFile(path.join(__dirname, 'ui', 'status.html')); barShow(); if (!mine.isDestroyed()) mine.showInactive(); clearInterval(barTimer); barTimer = setInterval(barShow, 1000);
 }
-const pausing = () => /^พัก/.test(live.text);
+const pausing = () => /(^|: )พัก/.test(live.text);
 function barShow() { if (busy) barDraw(pausing() ? 'pause' : 'work', pausing() ? 'พักอยู่ เดี๋ยวทำต่อเอง' : 'ไอ้หนุ่มเซเว่นกำลังทำงาน', live.text + (pausing() ? '' : ' • กด Esc เพื่อหยุด')); }
 function barClose() { // จบงาน: โชว์ผลค้างไว้ให้เห็นก่อนปิด
   clearInterval(barTimer); if (!bar || bar.isDestroyed()) return; const ok = live.mood === 'happy'; barDraw(ok ? 'ok' : 'bad', ok ? 'เสร็จแล้ว' : 'ยังไม่สำเร็จ', live.text);
@@ -103,6 +104,18 @@ async function doPull(day) {
   if (r.ok) { last = { ...r, at: new Date() }; log('สำเร็จ'); const csv = path.join(results(), 'sales.csv'); try { if (!fs.existsSync(csv)) fs.writeFileSync(csv, '\ufeffdate,run_at,goods,discount,net,image\r\n'); fs.appendFileSync(csv, `${r.date},${key(last.at)} ${last.at.toTimeString().slice(0, 8)},${r.goods.toFixed(2)},${r.discount.toFixed(2)},${r.net.toFixed(2)},${path.basename(r.image || '')}\r\n`); } catch (e) { log('เขียน sales.csv ไม่ได้: ' + e.message); } } else { if (r.kind === 'nosale') r.msg = 'รายงานไม่ครบ ยังยืนยันยอดศูนย์ไม่ได้'; if (r.image) log('ภาพที่อ่านไม่ได้: ' + path.basename(r.image)); log(`หยุด (${r.kind}): ${r.msg}`); }
   return r;
 }
+// ยอดสะสมต้นเดือนถึงวันนั้น: ดึงเฉพาะวันที่ยังไม่มีในสมุด ถ้าพลาดยังส่งยอดเมื่อวานได้ตามปกติ
+async function doMonth(day) {
+  const days = month.load(store.read(file('month.json'))), keep = () => store.write(file('month.json'), { days }); month.add(days, last); keep();
+  for (let i = 0, c; i < 6 && (c = month.next(days, day)); i++) {
+    const say = (m) => refresh('work', `ยอดสะสม ${Number(c.from.slice(8))}–${Number(c.to.slice(8))}: ${m}`); log(`ยอดสะสม ${c.from} ถึง ${c.to}`); say('กำลังดึง');
+    const r = FAKE ? { ok: true, from: c.from, to: c.to, rows: [c.from, c.to].map((date) => date === day ? { date, net: last.net, goods: last.goods, discount: last.discount } : { date, net: 1000, goods: 1000, discount: 0 }) } : await pull({ dir: posDir, day: c.to, from: c.from, out: results(), onStage: (m) => { log(m); say(m); } });
+    const bad = r.ok ? month.absorb(days, r, day) : r.msg;
+    if (bad) { log('ยอดสะสมไม่ได้: ' + bad + (r.image ? ' ภาพ: ' + path.basename(r.image) : '')); last.month = { error: bad }; return r.kind === 'user' ? r : null; }
+    keep();
+  }
+  last.month = month.total(days, day) || { error: 'ยังนับไม่ครบ' }; log(last.month.error ? 'ยอดสะสม: ' + last.month.error : 'ยอดสะสมครบ'); return null;
+}
 // งานเดียวต่อครั้ง ใครมาทีหลังรอรอบหน้า
 async function exclusive(f) { if (busy) return { error: 'กำลังทำงานอยู่ รอสักครู่' }; busy = true; refresh(); try { return await f(); } catch (e) { log('ผิดพลาด: ' + (e && e.stack || e)); refresh('sad', 'มีปัญหา: ' + (e && e.message)); return { error: String(e && e.message) }; } finally { busy = false; if (bar && live.text) barClose(); refresh(); } }
 
@@ -113,7 +126,7 @@ async function tick() {
   await exclusive(async () => {
     if (p.do === 'send') return void await sendDay(p.day);
     if (!await warn(10)) { auto.pullFailed(p.day, new Date(), 'user', 'มีคนใช้เครื่องอยู่'); return; }
-    const r = await doPull(p.day), at = new Date();
+    let r = await doPull(p.day); if (r.ok) { r = await doMonth(p.day) || last; } const at = new Date();
     if (r.ok) { const newest = addDays(key(at), -1); auto.pulled(p.day, message(r, at, p.day < newest)); refresh('happy', 'ได้ยอดแล้ว กำลังจะส่ง'); setTimeout(tick, 500); return; }
     auto.pullFailed(p.day, at, r.kind, r.msg);
     if (r.kind !== 'user' && auto.tries(p.day, at) === 3) notify(NAME, 'ตรวจรายงาน ' + thai(p.day) + ' ในแอป');
@@ -128,6 +141,7 @@ function ipc() {
     try {
       const day = yesterday();
       const r = await doPull(day);
+      if (r.ok) { const stop = await doMonth(day); if (stop) { refresh('sad', stop.msg + ' ยังไม่ได้ส่ง'); return {}; } }
       const d = auto.peek(day);
       if (!r.ok && !d.done && d.job) {
         d.job.hold = 'ดึงใหม่ไม่สำเร็จ พักยอดเดิม ตรวจ LINE ก่อน';
@@ -140,6 +154,13 @@ function ipc() {
       else if (how === 'ask') refresh('sad', 'ได้ยอดแล้ว แต่งานเดิมอาจส่งถึงแล้ว เช็กใน LINE ก่อน ถ้าไม่เจอกด ส่งเข้า LINE');
       else { if (how === 'new') auto.again(day, message(last, last.at, false)); await sendDay(day); }
       return {};
+    } finally { show(); }
+  }));
+  on('recount', () => exclusive(async () => { // ล้างสมุดเดือนนี้แล้วนับใหม่ ใช้เมื่อมีคนแก้บิลย้อนหลัง
+    try {
+      const day = yesterday(), days = month.load(store.read(file('month.json'))); month.clear(days, day); store.write(file('month.json'), { days });
+      const r = await doPull(day); if (!r.ok) { refresh('sad', r.msg); return {}; }
+      const stop = await doMonth(day); refresh(stop || last.month.error ? 'sad' : 'happy', stop ? stop.msg : last.month.error ? 'นับยอดสะสมไม่ได้ ' + last.month.error : 'นับยอดสะสมใหม่แล้ว ยังไม่ได้ส่ง'); return {};
     } finally { show(); }
   }));
   on('copy', () => { if (last) clipboard.writeText(message(last, last.at, false)); return {}; });

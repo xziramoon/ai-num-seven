@@ -23,6 +23,7 @@ app.whenReady().then(async()=>{
   await wait("$('friendBox').open && document.querySelector('#qr path')");
   await run("$('friendOk').click(); $('pull').click()");
   await wait("!$('send').disabled && $('net').textContent.includes('12,345')");
+  assert(await run("$('month').textContent.includes('สะสม')"));
   await wait("state.history.length===1 && !state.busy && $('conn').className==='ok'");
   await run("$('send').click()"); // ส่งซ้ำได้ แต่ต้องเตือน
   await wait("$('confirmSend').open && $('again').textContent.includes('เคยส่ง')");
