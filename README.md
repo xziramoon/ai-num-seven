@@ -18,7 +18,7 @@ GitHub จะทดสอบบน Windows, build และปล่อย Relea
 
 - `src/auto.js` ตัดสินใจว่าเมื่อไรต้องดึง ส่ง หรือแจ้งเตือน
 - `src/line.js` ส่ง LINE และเช็กการเชื่อมต่อ · `src/updater.js` อัปเดตตัวเอง · `src/main.js` ตัวหลัก · `src/ui/` หน้าจอ
-- `pos/PosPull.cs` กดเมนู POS และอ่านตัวเลขจากภาพรายงาน (Windows PowerShell คอมไพล์ให้ตอนรัน)
+- `pos/PosPull.cs` กดเมนู POS อ่านตัวเลขจากภาพรายงาน (ยอดเมื่อวาน) และกด CSV Export เซฟไฟล์ (ยอดสะสม ถ้าไม่ได้ใช้ภาพแทน) · `src/csv.js` อ่านและตรวจไฟล์ CSV
 - `cloudflare/worker.js` ตัวรับข้อความจาก LINE (ตอนนี้ตอบคำสั่ง `id`) วางในหน้า Edit code ของ Cloudflare Workers แล้วตั้ง `LINE_CHANNEL_ID` กับ Secret `LINE_SECRET` ที่นั่น แก้ไฟล์นี้แล้วต้องวางใหม่เอง ไม่ได้อัปเดตตามแอป
 - ลองหน้าจอโดยไม่มี POS: ตั้งตัวแปร `SEVEN_FAKE=ok` แล้ว `npm start` (ไม่ส่ง LINE จริง)
 

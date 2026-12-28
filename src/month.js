@@ -29,4 +29,6 @@ function total(days, day) {
 function clear(days, day) { for (const k of Object.keys(days)) if (k.startsWith(day.slice(0, 8))) delete days[k]; }
 const cellOk = (d) => d && F.every((f) => Number.isSafeInteger(d[f]));
 const load = (o) => Object.fromEntries(Object.entries((o && o.days) || {}).filter(([k, v]) => /^\d{4}-\d\d-\d\d$/.test(k) && cellOk(v)));
-module.exports = { next, add, absorb, total, clear, load, missing };
+// วันที่ยอดในสมุดเดิมไม่ตรงกับที่ดึงมาใหม่ (มีการแก้บิลย้อนหลัง)
+const changed = (old, now) => Object.keys(now).filter((k) => old[k] && old[k].net !== now[k].net).map((k) => ({ date: k, was: old[k].net / 100, now: now[k].net / 100 }));
+module.exports = { first, changed, next, add, absorb, total, clear, load, missing };

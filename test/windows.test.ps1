@@ -19,6 +19,22 @@ $csc = Join-Path ([Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirect
 & $csc /nologo /define:TEST /out:$exe /r:System.Windows.Forms.dll /r:System.Drawing.dll (Join-Path $root 'pos\PosPull.cs') (Join-Path $root 'test\BotTest.cs')
 if ($LASTEXITCODE) { throw 'FAIL compile bot test' }
 & $exe (Join-Path $root 'test\fixtures'); Assert ($LASTEXITCODE -eq 0) 'bot steps, pause and resume'
+# หน้าต่างบันทึกของ Windows ตัวจริง ทั้งแบบใหม่และแบบเก่า เปิดจากอีกโปรแกรมหนึ่ง
+foreach ($new in 'true', 'false') {
+    $save = Join-Path $env:TEMP "seven-save-$new-ทดสอบ.csv"; Remove-Item $save -ErrorAction SilentlyContinue
+    $code = "Add-Type -AssemblyName System.Windows.Forms; `$f = New-Object Windows.Forms.Form; `$f.Text = 'seven'; `$f.Add_Shown({ `$t = New-Object Windows.Forms.Timer; `$t.Interval = 4000; `$t.Add_Tick({ `$t.Stop(); `$d = New-Object Windows.Forms.SaveFileDialog; `$d.AutoUpgradeEnabled = `$$new; `$d.Filter = 'CSV|*.csv'; `$d.FileName = '01'; if (`$d.ShowDialog(`$f) -eq 'OK') { [IO.File]::WriteAllText(`$d.FileName, 'saved'); [void][Windows.Forms.MessageBox]::Show('done') }; `$f.Close() }.GetNewClosure()); `$t.Start() }); [void]`$f.ShowDialog()"
+    $p = Start-Process powershell.exe -PassThru -ArgumentList '-NoProfile', '-STA', '-EncodedCommand', ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code)))
+    try {
+        $fd = $null; for ($i = 0; $i -lt 60 -and -not $p.HasExited; $i++) { Start-Sleep -Milliseconds 500; $p.Refresh(); if ($p.MainWindowTitle -eq 'seven') { $fd = New-Object PosSales.FileDialog $p.Id; break } }
+        Assert ($null -ne $fd) "save dialog ($new): window"
+        for ($i = 0; $i -lt 60 -and -not $fd.Ready(); $i++) { Start-Sleep -Milliseconds 250 }
+        Assert ($fd.Ready()) "save dialog ($new): found"; Start-Sleep -Milliseconds 400
+        Assert ($fd.Fill($save)) "save dialog ($new): file name"; $fd.Save()
+        for ($i = 0; $i -lt 40 -and -not (Test-Path -LiteralPath $save); $i++) { Start-Sleep -Milliseconds 250 }
+        Assert (Test-Path -LiteralPath $save) "save dialog ($new): saved"; Start-Sleep -Milliseconds 700
+        $fd.Dismiss(); Assert ($p.WaitForExit(10000)) "save dialog ($new): message closed"
+    } finally { if (-not $p.HasExited) { $p.Kill() } }
+}
 $out = Join-Path $env:TEMP 'seven-test'
 $ErrorActionPreference = 'Continue'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)

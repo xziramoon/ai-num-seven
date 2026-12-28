@@ -487,6 +487,42 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
   }
 
   // ---------- ส่วนที่แตะเครื่องจริง ----------
+  // ---------- หน้าต่างบันทึกไฟล์ของ Windows: หาเฉพาะหน้าต่างของ POS ที่เพิ่งเปิดหลังกดปุ่ม ----------
+  public class FileDialog {
+    delegate bool Each(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Each f, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, Each f, IntPtr l);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder b, int n);
+    [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr h, int id);
+    [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, string l, uint f, uint ms, out IntPtr r);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, StringBuilder l, uint f, uint ms, out IntPtr r);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+    int pid; List<IntPtr> before; IntPtr dlg, box;
+    public FileDialog(int process) { pid = process; before = All(); }
+    static string Class(IntPtr h) { StringBuilder b = new StringBuilder(128); GetClassName(h, b, 128); return b.ToString(); }
+    List<IntPtr> All() { List<IntPtr> r = new List<IntPtr>(); EnumWindows(delegate(IntPtr h, IntPtr l) { int p; GetWindowThreadProcessId(h, out p); if (p == pid && IsWindowVisible(h)) r.Add(h); return true; }, IntPtr.Zero); return r; }
+    List<IntPtr> Fresh() { return All().FindAll(delegate(IntPtr h) { return !before.Contains(h) && Class(h) == "#32770"; }); }
+    // ช่องชื่อไฟล์: เลขประจำช่องของ Windows (1001 แบบใหม่ 1148/1152 แบบเก่า) และต้องมีปุ่มบันทึกเลข 1
+    public bool Ready() {
+      foreach (IntPtr h in Fresh()) {
+        if (GetDlgItem(h, 1) == IntPtr.Zero) continue; IntPtr hit = IntPtr.Zero;
+        EnumChildWindows(h, delegate(IntPtr c, IntPtr l) { if (Class(c) != "Edit" || !IsWindowVisible(c)) return true; int id = GetDlgCtrlID(c); if (id == 1148 || id == 1152 || id == 1001 && Class(GetParent(c)) == "ComboBox") { hit = c; return false; } return true; }, IntPtr.Zero);
+        if (hit != IntPtr.Zero) { dlg = h; box = hit; return true; }
+      }
+      return false;
+    }
+    public bool Other() { return Fresh().Count > 0; }
+    public bool Fill(string path) { IntPtr r; SendMessageTimeout(box, 0x000C, IntPtr.Zero, path, 2, 5000, out r); StringBuilder b = new StringBuilder(1024); SendMessageTimeout(box, 0x000D, new IntPtr(1024), b, 2, 5000, out r); return b.ToString() == path; }
+    public void Save() { PostMessage(GetDlgItem(dlg, 1), 0x00F5, IntPtr.Zero, IntPtr.Zero); }
+    // ปิดหน้าต่างที่เปิดตามมา: ถามใช่/ไม่ ตอบไม่ นอกนั้นปิดเฉยๆ
+    public void Dismiss() { foreach (IntPtr h in Fresh()) if (GetDlgItem(h, 7) != IntPtr.Zero && GetDlgItem(h, 2) == IntPtr.Zero) PostMessage(h, 0x0111, new IntPtr(7), IntPtr.Zero); else PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); }
+  }
+
   public class Ui {
     [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
@@ -509,6 +545,14 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
     public virtual bool Enabled() { return IsWindowEnabled(main); }
     public virtual Rectangle Main() { RECT r; GetWindowRect(main, out r); return Rectangle.Intersect(Rectangle.FromLTRB(r.L, r.T, r.R, r.B), Screen.FromHandle(main).WorkingArea); }
     public virtual Bitmap Grab() { Rectangle r = Main(); Bitmap b = new Bitmap(r.Width, r.Height, PixelFormat.Format32bppArgb); using (Graphics g = Graphics.FromImage(b)) g.CopyFromScreen(r.X, r.Y, 0, 0, r.Size); return b; }
+    public virtual Bitmap Screenshot() { Rectangle r = Screen.FromHandle(main).Bounds; Bitmap b = new Bitmap(r.Width, r.Height, PixelFormat.Format32bppArgb); using (Graphics g = Graphics.FromImage(b)) g.CopyFromScreen(r.X, r.Y, 0, 0, r.Size); return b; }
+    protected FileDialog box;
+    public virtual void Watch() { int id; GetWindowThreadProcessId(main, out id); box = new FileDialog(id); }
+    public virtual bool SaveReady() { return box.Ready(); }
+    public virtual bool SaveOther() { return box.Other(); }
+    public virtual bool SaveAs(string path) { if (!box.Fill(path)) return false; box.Save(); return true; }
+    public virtual void Dismiss() { box.Dismiss(); }
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     protected void Front() {
       ShowWindow(main, 3); SetForegroundWindow(main); Thread.Sleep(600); if (GetForegroundWindow() == main) return;
@@ -556,7 +600,7 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
   // ---------- ขั้นตอนตามที่ Boss บันทึกไว้ ----------
   public class Bot {
     const string Report = "4.14.2.รายงานสรุปยอดขายสินค้า-สรุปตามวันที่";
-    Ui u; Action<string> log; Point put; bool watch, front = true; public int LoadMs = 90000, StillMs = 3000, UsedMs = 20000, PauseMaxMs = 900000; public Bitmap LastShot;
+    Ui u; Action<string> log; Point put; bool watch, front = true; public int LoadMs = 90000, StillMs = 3000, UsedMs = 20000, PauseMaxMs = 900000; public Bitmap LastShot; public string Csv, CsvFile; public int SaveMs = 12000;
     public Bot(Ui ui, Action<string> logger) { u = ui; log = logger; }
     void Check() {
       if (u.Esc()) throw new UserStop("กด Esc หยุดแล้ว"); if (!watch) return;
@@ -621,7 +665,7 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
       bool many = from != want; log("ตั้งวันที่ " + (many ? Dates.Pos(from) + " ถึง " : "") + Dates.Pos(want)); SetDate("จากวันที่:", from); SetDate("ถึงวันที่:", want);
       if (ReadDate("จากวันที่:") != from || ReadDate("ถึงวันที่:") != want) throw new StopException("วันที่ไม่ตรง จึงไม่ประมวลผล");
       log("กด Process"); Press(Locate(null, "_processButton", null, null, 5000, "ปุ่ม Process"), null, "_processButton", "ปุ่ม Process", true); dialog = false; // กดแล้วไม่ต้องใช้เมาส์อีก
-      MoveTo(new Point(w.Right - 4, w.Bottom - 60)); watch = false; log("รอรายงาน ขยับเมาส์ได้"); Sales last = null; string why = ""; bool none = false; int blur = 0;
+      MoveTo(new Point(w.Right - 4, w.Bottom - 60)); watch = false; log("รอรายงาน ขยับเมาส์ได้"); if (Csv != null) { Export(w, from, want); return null; } Sales last = null; string why = ""; bool none = false; int blur = 0;
       for (int t = 0; t < LoadMs; t += 1500) { // ต้องอ่านได้เหมือนกัน 2 ครั้งติดกัน และวันที่ในรายงานต้องตรง
         Wait(1500);
         if (!u.InFront()) { // มีหน้าต่างอื่นบังรายงาน รอเครื่องว่างแล้วดึงกลับมา ไม่นับเวลารอ
@@ -632,6 +676,42 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
       }
       if (none) { Close(w); throw new NoSale(why); } throw new StopException("รอรายงานแล้วใช้ไม่ได้: " + why);
     }
+    // ---------- เซฟรายงานเป็น CSV: รอจอนิ่ง กด CSV Export ใส่ชื่อไฟล์ แล้วตรวจว่าไฟล์ครบและวันที่ตรง ----------
+    void Export(Rectangle w, DateTime from, DateTime want) {
+      string why = "รายงานไม่ขึ้น"; bool seen = false;
+      for (int turn = 1, t = 0; turn <= 3; turn++) {
+        if (!Settle(ref t)) break; seen = true; log("กด CSV Export"); u.Watch();
+        try { put = u.Pos(); u.Typed(true); Press(Locate("CSV Export", null, null, new Point(w.X + 1023, w.Y + 102), 4000, "ปุ่ม CSV Export"), "CSV Export", null, "ปุ่ม CSV Export", true); }
+        catch (Nudge e) { watch = false; Pause(e.Used); turn--; continue; }
+        why = SaveFile(Csv + "-" + turn + ".csv", from, want); if (why == null) { Close(w); return; }
+        if (why[0] != '~') break; why = why.Substring(1); log(why + " รอแล้วเซฟใหม่"); u.Sleep(4000); // รายงานอาจยังโหลดไม่จบ
+      }
+      if (LastShot == null) LastShot = u.Screenshot(); if (seen) { u.Dismiss(); u.Sleep(500); Close(w); } throw new StopException(why);
+    }
+    // จอรายงานมีตัวหนังสือแล้ว และเหมือนเดิม 2 ครั้งติดกัน
+    bool Settle(ref int t) {
+      long last = -1;
+      for (; t < LoadMs; t += 1500) {
+        Wait(1500); if (!u.InFront()) { if (!front) { u.Typed(true); Pause(true); try { u.Reset(); } catch (NotReady) { } front = true; } else front = false; t -= 1500; last = -1; continue; } front = true;
+        long sum = 0; int ink = 0; using (Bitmap b = u.Grab()) for (int y = 135; y < b.Height - 70; y += 1) for (int x = 40; x < b.Width - 40; x += 3) { Color c = b.GetPixel(x, y); int v = c.R + c.G + c.B; if (c.A > 0 && v < 300) { ink++; sum = unchecked(sum * 31 + x * 7919L + y); } }
+        if (ink > 150 && sum == last) return true; last = sum;
+      }
+      return false;
+    }
+    // คืน null = ได้ไฟล์แล้ว · ขึ้นต้น ~ = ลองใหม่ได้
+    string SaveFile(string path, DateTime from, DateTime want) {
+      int t = 0; while (!u.SaveReady()) { if (u.Esc()) throw new UserStop("กด Esc หยุดแล้ว"); if (t >= SaveMs) { LastShot = u.Screenshot(); return u.SaveOther() ? "กด CSV Export แล้วขึ้นหน้าต่างที่ไม่รู้จัก" : "กด CSV Export แล้วไม่มีหน้าต่างบันทึก"; } u.Sleep(250); t += 250; }
+      u.Sleep(400); log("เซฟไฟล์ CSV"); Directory.CreateDirectory(Path.GetDirectoryName(path)); if (!u.SaveAs(path)) { LastShot = u.Screenshot(); return "ใส่ชื่อไฟล์ในหน้าต่างบันทึกไม่ได้"; }
+      string prev = null;
+      for (t = 0; t < SaveMs; t += 400) {
+        u.Sleep(400); string s = Text(path); if (s == null || s != prev) { prev = s; continue; }
+        CsvFile = path; for (int i = 0; i < 4; i++) { u.Sleep(300); if (u.SaveOther()) u.Dismiss(); }
+        System.Text.RegularExpressions.MatchCollection m = System.Text.RegularExpressions.Regex.Matches(s.Substring(0, Math.Min(400, s.Length)), @"\d{1,2}/\d{1,2}/\d{4}"); DateTime a, b;
+        if (m.Count < 2 || !Dates.TryParse(m[0].Value, out a) || !Dates.TryParse(m[1].Value, out b) || a != from || b != want) return "~วันที่ในไฟล์ CSV ไม่ตรง"; if (!s.Contains("Grand Total")) return "~ไฟล์ CSV ยังไม่ครบ"; return null;
+      }
+      LastShot = u.Screenshot(); return "กดบันทึกแล้วไม่เจอไฟล์ CSV";
+    }
+    static string Text(string path) { try { if (!File.Exists(path)) return null; using (FileStream f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (StreamReader r = new StreamReader(f, Encoding.GetEncoding(28591))) { string s = r.ReadToEnd(); return s == "" ? null : s; } } catch (IOException) { return null; } catch (UnauthorizedAccessException) { return null; } }
     void Close(Rectangle w) { try { Point p = new Point(w.X + 947, w.Y + 102); if (u.Over(p, "ปิดหน้าจอ", null)) Press(p, "ปิดหน้าจอ", null, "ปุ่มปิดหน้าจอ"); } catch (StopException) { } finally { watch = false; } }
   }
 
@@ -641,11 +721,13 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
     static StreamWriter o;
     static string Q(string s) { StringBuilder b = new StringBuilder("\""); foreach (char c in s ?? "") { if (c == '"' || c == '\\') b.Append('\\').Append(c); else if (c < 32) b.Append(' '); else b.Append(c); } return b.Append('"').ToString(); }
     static string M(decimal d) { return d.ToString("0.00", CultureInfo.InvariantCulture); }
-    public static int Run(string from, string day, string dir) {
+    public static int Run(string from, string day, string dir) { return Run(from, day, dir, false); }
+    public static int Run(string from, string day, string dir, bool csv) {
       o = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)); o.AutoFlush = true; Bot bot = null;
       try {
         try { SetProcessDPIAware(); } catch (EntryPointNotFoundException) { }
         DateTime f = DateTime.ParseExact(from, "yyyy-MM-dd", CultureInfo.InvariantCulture), d = DateTime.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture); bot = new Bot(new Ui(), delegate(string s) { o.WriteLine("{\"t\":\"stage\",\"msg\":" + Q(s) + "}"); });
+        if (csv) { bot.Csv = Path.Combine(Path.GetFullPath(dir), "month-" + day + "-" + DateTime.Now.ToString("HHmmss", CultureInfo.InvariantCulture)); bot.Run(f, d); o.WriteLine("{\"t\":\"csv\",\"file\":" + Q(bot.CsvFile) + "}"); return 0; }
         Sales r = bot.Run(f, d); bool many = f != d; string png = Save(bot, dir, (many ? "month-" + from + "-" : "sales-") + day, r.Page); StringBuilder rows = new StringBuilder(); foreach (Sales x in r.Rows) rows.Append(rows.Length > 0 ? "," : "").Append("{\"date\":" + Q(x.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) + ",\"goods\":" + M(x.Goods) + ",\"discount\":" + M(x.Discount) + ",\"net\":" + M(x.Net) + "}");
         o.WriteLine("{\"t\":\"ok\",\"date\":" + Q(many ? day : r.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) + ",\"rows\":[" + rows + "],\"goods\":" + M(r.Goods) + ",\"discount\":" + M(r.Discount) + ",\"net\":" + M(r.Net) + ",\"image\":" + Q(png) + "}"); return 0;
       } catch (StopException e) { Fail(e is UserStop ? "user" : e is NotReady ? "notready" : e is NoSale ? "nosale" : "stop", e.Message, bot, dir, day); return 1; }

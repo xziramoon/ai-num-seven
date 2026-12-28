@@ -48,7 +48,7 @@ function state() {
       !c.owner ? 'ยังไม่ได้ใส่ไลน์ที่รับยอด ดูหน้าตั้งค่า' : auto.s.pause ||
       (history.some(x=>x.problem) ? 'มีรายการต้องตรวจสอบ ดูประวัติด้านล่าง' : ''),
     last:last && {dayText:thai(last.date),netText:money(last.net),goodsText:money(last.goods),discountText:money(last.discount),
-      monthText:!last.month ? '' : last.month.error ? 'ยอดสะสม: '+last.month.error : 'สะสม '+spanText(last.month)+'  '+money(last.month.net)+' บาท',
+      monthText:!last.month ? '' : last.month.error ? 'ยอดสะสม: '+last.month.error : 'สะสม '+spanText(last.month)+'  '+money(last.month.net)+' บาท'+(last.month.via ? last.month.via === 'csv' ? ' · จาก CSV' : ' · อ่านจากภาพ' : ''),
       available:last.date === yesterday() && !storageFault},
     plan:plan.why || 'กำลังจะทำงาน', range:hm(c.from)+'–'+hm(c.to) };
 }
@@ -104,9 +104,20 @@ async function doPull(day) {
   if (r.ok) { last = { ...r, at: new Date() }; log('สำเร็จ'); const csv = path.join(results(), 'sales.csv'); try { if (!fs.existsSync(csv)) fs.writeFileSync(csv, '\ufeffdate,run_at,goods,discount,net,image\r\n'); fs.appendFileSync(csv, `${r.date},${key(last.at)} ${last.at.toTimeString().slice(0, 8)},${r.goods.toFixed(2)},${r.discount.toFixed(2)},${r.net.toFixed(2)},${path.basename(r.image || '')}\r\n`); } catch (e) { log('เขียน sales.csv ไม่ได้: ' + e.message); } } else { if (r.kind === 'nosale') r.msg = 'รายงานไม่ครบ ยังยืนยันยอดศูนย์ไม่ได้'; if (r.image) log('ภาพที่อ่านไม่ได้: ' + path.basename(r.image)); log(`หยุด (${r.kind}): ${r.msg}`); }
   return r;
 }
-// ยอดสะสมต้นเดือนถึงวันนั้น: ดึงเฉพาะวันที่ยังไม่มีในสมุด ถ้าพลาดยังส่งยอดเมื่อวานได้ตามปกติ
+// ยอดสะสมต้นเดือนถึงวันนั้น: เซฟ CSV ทั้งช่วงก่อน ถ้าไม่ได้ค่อยอ่านจากภาพ เฉพาะวันที่ยังไม่มีในสมุด ถ้าพลาดยังส่งยอดเมื่อวานได้ตามปกติ
 async function doMonth(day) {
   const days = month.load(store.read(file('month.json'))), keep = () => store.write(file('month.json'), { days }); month.add(days, last); keep();
+  const from = month.first(day); let via = 'image';
+  if (from !== day) {
+    const say = (m) => refresh('work', `ยอดสะสม 1–${Number(day.slice(8))}: ${m}`); log(`ยอดสะสม ${from} ถึง ${day} จาก CSV`); say('กำลังดึง');
+    const r = FAKE ? { ok: true, from, to: day, rows: Array.from({ length: Number(day.slice(8)) }, (_, i) => day.slice(0, 8) + String(i + 1).padStart(2, '0')).map((date) => date === day ? { date, net: last.net, goods: last.goods, discount: last.discount } : { date, net: 1000, goods: 1000, discount: 0 }) } : await pull({ dir: posDir, day, from, csv: true, out: results(), onStage: (m) => { log(m); say(m); } });
+    if (r.ok) {
+      const now = {}; month.add(now, last); const bad = month.absorb(now, r, day);
+      if (bad) { log('ยอดสะสมไม่ได้: ' + bad); last.month = { error: bad }; return null; }
+      for (const c of month.changed(days, now)) log(`ยอดวันที่ ${c.date} เปลี่ยนจาก ${money(c.was)} เป็น ${money(c.now)}`);
+      Object.assign(days, now); keep(); via = 'csv';
+    } else { if (r.kind === 'user') { last.month = { error: r.msg }; return r; } log('CSV ไม่ได้ ใช้วิธีอ่านภาพแทน: ' + r.msg + (r.image ? ' ภาพ: ' + path.basename(r.image) : '')); }
+  }
   for (let i = 0, c; i < 6 && (c = month.next(days, day)); i++) {
     const say = (m) => refresh('work', `ยอดสะสม ${Number(c.from.slice(8))}–${Number(c.to.slice(8))}: ${m}`); log(`ยอดสะสม ${c.from} ถึง ${c.to}`); say('กำลังดึง');
     const r = FAKE ? { ok: true, from: c.from, to: c.to, rows: [c.from, c.to].map((date) => date === day ? { date, net: last.net, goods: last.goods, discount: last.discount } : { date, net: 1000, goods: 1000, discount: 0 }) } : await pull({ dir: posDir, day: c.to, from: c.from, out: results(), onStage: (m) => { log(m); say(m); } });
@@ -114,7 +125,7 @@ async function doMonth(day) {
     if (bad) { log('ยอดสะสมไม่ได้: ' + bad + (r.image ? ' ภาพ: ' + path.basename(r.image) : '')); last.month = { error: bad }; return r.kind === 'user' ? r : null; }
     keep();
   }
-  last.month = month.total(days, day) || { error: 'ยังนับไม่ครบ' }; log(last.month.error ? 'ยอดสะสม: ' + last.month.error : 'ยอดสะสมครบ'); return null;
+  last.month = month.total(days, day) || { error: 'ยังนับไม่ครบ' }; if (!last.month.error && from !== day) last.month.via = via; log(last.month.error ? 'ยอดสะสม: ' + last.month.error : 'ยอดสะสมครบ'); return null;
 }
 // งานเดียวต่อครั้ง ใครมาทีหลังรอรอบหน้า
 async function exclusive(f) { if (busy) return { error: 'กำลังทำงานอยู่ รอสักครู่' }; busy = true; refresh(); try { return await f(); } catch (e) { log('ผิดพลาด: ' + (e && e.stack || e)); refresh('sad', 'มีปัญหา: ' + (e && e.message)); return { error: String(e && e.message) }; } finally { busy = false; if (bar && live.text) barClose(); refresh(); } }
