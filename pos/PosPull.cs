@@ -518,7 +518,18 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
     }
     public bool Other() { return Fresh().Count > 0; }
     public bool Fill(string path) { IntPtr r; SendMessageTimeout(box, 0x000C, IntPtr.Zero, path, 2, 5000, out r); StringBuilder b = new StringBuilder(1024); SendMessageTimeout(box, 0x000D, new IntPtr(1024), b, 2, 5000, out r); return b.ToString() == path; }
-    public void Save() { PostMessage(GetDlgItem(dlg, 1), 0x00F5, IntPtr.Zero, IntPtr.Zero); }
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+    // สั่งปุ่มบันทึกแล้วดูว่าหน้าต่างปิดจริง ถ้ายังอยู่ลองอีกวิธี (BM_CLICK ใช้ได้เฉพาะตอนหน้าต่างอยู่หน้าสุด)
+    public bool Save() {
+      for (int way = 0; way < 3; way++) {
+        IntPtr ok = GetDlgItem(dlg, 1); if (way == 0) PostMessage(dlg, 0x0111, new IntPtr(1), ok); else { SetForegroundWindow(dlg); Thread.Sleep(300); if (way == 1) PostMessage(ok, 0x00F5, IntPtr.Zero, IntPtr.Zero); else { PostMessage(box, 0x0100, new IntPtr(13), new IntPtr(0x001C0001)); PostMessage(box, 0x0101, new IntPtr(13), new IntPtr(unchecked((int)0xC01C0001))); } }
+        for (int t = 0; t < 2500; t += 100) { Thread.Sleep(100); if (!IsWindow(dlg) || !IsWindowVisible(dlg)) { Way = way; return true; } if (!IsWindowEnabled(dlg)) return false; } // ถูกปิดกั้น = มีข้อความเตือนซ้อนอยู่
+      }
+      return false;
+    }
+    public int Way = -1;
+    public string Describe() { string s = ""; foreach (IntPtr h in Fresh()) { s += "[" + h + " " + Class(h) + " enabled=" + IsWindowEnabled(h); EnumChildWindows(h, delegate(IntPtr c, IntPtr l) { StringBuilder b = new StringBuilder(260); IntPtr r; SendMessageTimeout(c, 0x000D, new IntPtr(260), b, 2, 500, out r); if (IsWindowVisible(c) && (b.Length > 0 || Class(c) == "Edit")) s += " | " + Class(c) + "#" + GetDlgCtrlID(c) + "<" + Class(GetParent(c)) + "=" + b; return true; }, IntPtr.Zero); s += "] "; } return s; }
     // ปิดหน้าต่างที่เปิดตามมา: ถามใช่/ไม่ ตอบไม่ นอกนั้นปิดเฉยๆ
     public void Dismiss() { foreach (IntPtr h in Fresh()) if (GetDlgItem(h, 7) != IntPtr.Zero && GetDlgItem(h, 2) == IntPtr.Zero) PostMessage(h, 0x0111, new IntPtr(7), IntPtr.Zero); else PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); }
   }
@@ -550,7 +561,7 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
     public virtual void Watch() { int id; GetWindowThreadProcessId(main, out id); box = new FileDialog(id); }
     public virtual bool SaveReady() { return box.Ready(); }
     public virtual bool SaveOther() { return box.Other(); }
-    public virtual bool SaveAs(string path) { if (!box.Fill(path)) return false; box.Save(); return true; }
+    public virtual bool SaveAs(string path) { return box.Fill(path) && box.Save(); }
     public virtual void Dismiss() { box.Dismiss(); }
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
@@ -701,7 +712,7 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
     // คืน null = ได้ไฟล์แล้ว · ขึ้นต้น ~ = ลองใหม่ได้
     string SaveFile(string path, DateTime from, DateTime want) {
       int t = 0; while (!u.SaveReady()) { if (u.Esc()) throw new UserStop("กด Esc หยุดแล้ว"); if (t >= SaveMs) { LastShot = u.Screenshot(); return u.SaveOther() ? "กด CSV Export แล้วขึ้นหน้าต่างที่ไม่รู้จัก" : "กด CSV Export แล้วไม่มีหน้าต่างบันทึก"; } u.Sleep(250); t += 250; }
-      u.Sleep(400); log("เซฟไฟล์ CSV"); Directory.CreateDirectory(Path.GetDirectoryName(path)); if (!u.SaveAs(path)) { LastShot = u.Screenshot(); return "ใส่ชื่อไฟล์ในหน้าต่างบันทึกไม่ได้"; }
+      u.Sleep(400); log("เซฟไฟล์ CSV"); Directory.CreateDirectory(Path.GetDirectoryName(path)); if (!u.SaveAs(path)) { LastShot = u.Screenshot(); return "กดบันทึกในหน้าต่างบันทึกไม่ได้"; }
       string prev = null;
       for (t = 0; t < SaveMs; t += 400) {
         u.Sleep(400); string s = Text(path); if (s == null || s != prev) { prev = s; continue; }

@@ -29,7 +29,8 @@ foreach ($new in 'true', 'false') {
         Assert ($null -ne $fd) "save dialog ($new): window"
         for ($i = 0; $i -lt 60 -and -not $fd.Ready(); $i++) { Start-Sleep -Milliseconds 250 }
         Assert ($fd.Ready()) "save dialog ($new): found"; Start-Sleep -Milliseconds 400
-        Assert ($fd.Fill($save)) "save dialog ($new): file name"; $fd.Save()
+        Assert ($fd.Fill($save)) "save dialog ($new): file name"
+        $done = $fd.Save(); if (-not $done) { Write-Host $fd.Describe() }; Assert $done "save dialog ($new): button, way $($fd.Way)"
         for ($i = 0; $i -lt 40 -and -not (Test-Path -LiteralPath $save); $i++) { Start-Sleep -Milliseconds 250 }
         Assert (Test-Path -LiteralPath $save) "save dialog ($new): saved"; Start-Sleep -Milliseconds 700
         $fd.Dismiss(); Assert ($p.WaitForExit(10000)) "save dialog ($new): message closed"
