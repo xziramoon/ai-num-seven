@@ -517,7 +517,9 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
       return false;
     }
     public bool Other() { return Fresh().Count > 0; }
-    public bool Fill(string path) { IntPtr r; SendMessageTimeout(box, 0x000C, IntPtr.Zero, path, 2, 5000, out r); StringBuilder b = new StringBuilder(1024); SendMessageTimeout(box, 0x000D, new IntPtr(1024), b, 2, 5000, out r); return b.ToString() == path; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint ms, out IntPtr r);
+    // เลือกทั้งหมดแล้วแทนที่ เหมือนคนพิมพ์ (ถ้าใช้ WM_SETTEXT หน้าต่างแบบใหม่จะยังเซฟเป็นชื่อเดิม)
+    public bool Fill(string path) { IntPtr r; SendMessageTimeout(box, 0x00B1, IntPtr.Zero, new IntPtr(-1), 2, 5000, out r); SendMessageTimeout(box, 0x00C2, new IntPtr(1), path, 2, 5000, out r); StringBuilder b = new StringBuilder(1024); SendMessageTimeout(box, 0x000D, new IntPtr(1024), b, 2, 5000, out r); return b.ToString() == path; }
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
     // สั่งปุ่มบันทึกแล้วดูว่าหน้าต่างปิดจริง ถ้ายังอยู่ลองอีกวิธี (BM_CLICK ใช้ได้เฉพาะตอนหน้าต่างอยู่หน้าสุด)
