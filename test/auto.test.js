@@ -103,6 +103,14 @@ let n = 0; const T = async (name, f) => { await f(); n++; console.log('ok  ' + n
     const { eng, EN, TH } = require('../src/eng'); assert.equal(EN.length, TH.length); assert.equal(new Set(TH).size, TH.length);
     assert.equal(eng('ฟหกด'), 'asdf'); assert.equal(eng('ๅ/-ภ'), '1234'); assert.equal(eng('ฟิแๅ/-'), 'abc123'); assert.equal(eng('Shop-1/2'), 'Shop-1/2'); assert.equal(eng('ab-ฟ'), 'ab-a'); assert.equal(eng(''), '');
   });
+  await T('ดัชนีเทียบกันยา', () => {
+    const M = require('../src/month'), base = {}, p = (n) => String(n).padStart(2, '0'); for (let i = 1; i <= 30; i++) M.add(base, { date: '2026-09-' + p(i), net: 100, goods: 100, discount: 0 });
+    const t = (to, net) => ({ from: to.slice(0, 8) + '01', to, net, goods: net, discount: 0, empty: [] });
+    let x = M.index(base, t('2026-12-28', 3150)); assert.deepEqual([x.base.to, x.base.net, x.diff, x.pct], ['2026-09-28', 2800, 350, 12.5]);
+    const m = message({ date: '2026-12-28', net: 1, goods: 1, discount: 0, month: { ...t('2026-12-28', 3150), index: x } }, new Date(2026, 11, 29, 8, 0), false); assert.match(m, /เทียบ 1–28 ก\.ย\. 2569\nสุทธิ 2,800\.00 บาท\nส่วนต่าง \+350\.00 บาท\nดัชนีส่วนต่าง \+12\.50%\n\nดึงข้อมูล/);
+    x = M.index(base, t('2026-12-31', 2000)); assert.deepEqual([x.base.to, x.pct], ['2026-09-30', -33.33]); assert.equal(M.index(base, t('2027-01-01', 100)).pct, 0); assert.equal(M.index(base, t('2026-09-15', 1)), null);
+    delete base['2026-09-03']; assert(M.index(base, t('2026-12-28', 1)).error); assert.equal(M.index({}, t('2026-12-28', 1)).base, undefined);
+  });
   await T('ไฟล์ CSV', async () => {
     const { parse } = require('../src/csv'), M = require('../src/month'), fs = require('fs'), os = require('os'), path = require('path');
     const enc = (t) => Buffer.from([...t].map((c) => c.charCodeAt(0) >= 0xe00 ? c.charCodeAt(0) - 0xe00 + 0xa0 : c.charCodeAt(0))), head = 'เอกสารวันที่,มูลค่าสินค้า,มูลค่าส่วนลด,มูลค่าหลังหักส่วนลด,มูลค่ายกเว้นภาษี,ยอดก่อนภาษี,ภาษีมูลค่าเพิ่ม,มูลค่าหลังคิดภาษี,มูลค่าสินค้าภาษีอัตราศูนย์,มูลค่าสุทธิ';

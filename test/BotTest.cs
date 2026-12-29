@@ -67,6 +67,8 @@ class T {
       Bot b = new Bot(f, log.Add); b.LoadMs = 9000; b.Csv = System.IO.Path.Combine(dir, name); try { b.Run(c1, c2); r = "OK"; } catch (Exception e) { r = e.GetType().Name + " " + e.Message; if (b.LastShot != null) r += " +ภาพ"; }
       bool ok = want(r, f) && (r != "OK" || System.IO.File.Exists(b.CsvFile)); if (!ok) bad++; Console.WriteLine((ok ? "ok  " : "FAIL ") + "CSV " + name + " | " + r + " | exports " + f.exports + " saves " + f.saves); if (!ok) Console.WriteLine(string.Join("\n     ", log.ToArray()));
     };
+    { Fake f = new Fake { from = new DateTime(2026, 12, 29), to = new DateTime(2026, 12, 29), rep = new Bitmap(good), body = "x\r\n : 1/9/2569  : 30/9/2569 \r\nGrand Total : ,1" }; Bot b = new Bot(f, s => { }); b.LoadMs = 9000; b.Csv = System.IO.Path.Combine(dir, "base"); string r = "OK"; try { b.Run(new DateTime(2026, 9, 1), new DateTime(2026, 9, 30)); } catch (Exception e) { r = e.Message; }
+      bool ok = r == "OK" && f.from == new DateTime(2026, 9, 1) && f.to == new DateTime(2026, 9, 30); if (!ok) bad++; Console.WriteLine((ok ? "ok  " : "FAIL ") + "CSV ย้อนไปกันยา | " + r); }
     csv("ปกติ", f => { }, (r, f) => r == "OK" && f.exports == 1 && f.opens == 1);
     csv("ไม่ขึ้นหน้าต่าง", f => f.mode = 1, (r, f) => r.StartsWith("StopException") && r.EndsWith("+ภาพ") && f.exports == 1 && f.opens == 1);
     csv("หน้าต่างแปลก", f => f.mode = 2, (r, f) => r.Contains("ไม่รู้จัก") && f.saves == 0 && f.dismissed > 0);

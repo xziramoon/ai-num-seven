@@ -736,7 +736,8 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
         Point ic = Locate(null, "_iconSearch", pane, null, 5000, "ปุ่มปฏิทิน"); Press(ic, null, "_iconSearch", "ปุ่มปฏิทิน");
         Rectangle c = Rectangle.Empty; for (int i = 0; i < 20 && c.Width == 0; i++) { c = u.Find(null, "monthCalendar1", null); if (c.Width == 0) Wait(250); } if (c.Width == 0) throw new StopException("ปฏิทินไม่เปิด");
         double kx = c.Width / 200.0, ky = c.Height / 162.0; DateTime m = new DateTime(cur.Year, cur.Month, 1), wm = new DateTime(want.Year, want.Month, 1);
-        if (wm == m.AddMonths(-1)) { Press(new Point(c.X + (int)(12 * kx), c.Y + (int)(19 * ky)), null, "monthCalendar1", "ปุ่มเดือนก่อน"); Wait(700); m = wm; } else if (wm == m.AddMonths(1)) { Press(new Point(c.X + (int)(187 * kx), c.Y + (int)(19 * ky)), null, "monthCalendar1", "ปุ่มเดือนถัดไป"); Wait(700); m = wm; } else if (wm != m) throw new StopException("วันที่อยู่ไกลเกินเดือนก่อน");
+        int far = (wm.Year - m.Year) * 12 + wm.Month - m.Month; if (Math.Abs(far) > 24) throw new StopException("วันที่อยู่ไกลเกิน 2 ปี");
+        for (int i = 0; i < Math.Abs(far); i++) { Press(new Point(c.X + (int)((far < 0 ? 12 : 187) * kx), c.Y + (int)(19 * ky)), null, "monthCalendar1", far < 0 ? "ปุ่มเดือนก่อน" : "ปุ่มเดือนถัดไป"); Wait(700); } m = wm;
         int idx = (want - m.AddDays(-(((int)m.DayOfWeek + 6) % 7))).Days, row = idx / 7 + fix, col = idx % 7; if (row < 0 || row > 5) break;
         Press(new Point(c.X + (int)((36 + 24.1 * col) * kx), c.Y + (int)((57.7 + 15 * row) * ky)), null, "monthCalendar1", "วันที่ในปฏิทิน"); Wait(500);
       }

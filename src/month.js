@@ -31,4 +31,11 @@ const cellOk = (d) => d && F.every((f) => Number.isSafeInteger(d[f]));
 const load = (o) => Object.fromEntries(Object.entries((o && o.days) || {}).filter(([k, v]) => /^\d{4}-\d\d-\d\d$/.test(k) && cellOk(v)));
 // วันที่ยอดในสมุดเดิมไม่ตรงกับที่ดึงมาใหม่ (มีการแก้บิลย้อนหลัง)
 const changed = (old, now) => Object.keys(now).filter((k) => old[k] && old[k].net !== now[k].net).map((k) => ({ date: k, was: old[k].net / 100, now: now[k].net / 100 }));
-module.exports = { first, changed, next, add, absorb, total, clear, load, missing };
+// ดัชนีส่วนต่าง = (เดือนนี้ - กันยา) / กันยา * 100 นับวันที่ 1 ถึงวันเดียวกันทั้งสองเดือน (กันยามี 30 วัน)
+const BASE = { from: '2026-09-01', to: '2026-09-30' };
+function index(base, t) {
+  if (t.to <= BASE.to) return null; const n = Math.min(30, Number(t.to.slice(8))), b = total(base, BASE.to.slice(0, 8) + String(n).padStart(2, '0'));
+  if (!b) return { error: 'ยังไม่มียอดกันยา' }; if (b.net <= 0) return { error: 'ยอดกันยาเป็นศูนย์' };
+  const diff = (sat(t.net) - sat(b.net)) / 100; return { base: b, diff, pct: Math.round(diff / b.net * 10000) / 100 };
+}
+module.exports = { BASE, index, first, changed, next, add, absorb, total, clear, load, missing };

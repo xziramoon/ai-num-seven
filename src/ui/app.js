@@ -18,6 +18,7 @@ function render(s) {
     $('net').style.fontSize = Math.floor(46 * $('net').clientWidth / $('net').scrollWidth)+'px';
   $('sub').textContent = s.last ? 'ก่อนลด '+s.last.goodsText+'  ส่วนลด '+s.last.discountText : '';
   $('month').textContent = s.last?.monthText || 'ยอดสะสมจะขึ้นหลังดึงยอด';
+  $('index').textContent = s.last?.indexText || '';
   $('conn').textContent = s.conn ? s.conn.text : s.cfg.owner && s.hasToken ? 'ยังไม่ได้ทดสอบ LINE' : 'ยังไม่ได้ตั้งค่า LINE';
   $('conn').className = s.conn ? (s.conn.ok ? 'ok' : 'bad') : '';
   for (const id of ['auto','pull','ok','test','delYes','recount']) $(id).disabled = s.busy;
