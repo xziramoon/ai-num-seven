@@ -7,7 +7,7 @@ execFileSync(path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', '
 const stop = () => { try { execFileSync('taskkill', ['/F', '/IM', 'seaandhillpos.exe'], { stdio: 'ignore' }); } catch (e) { /* ไม่ได้เปิดอยู่ */ } };
 async function go(login) { const seen = [], r = await pull({ dir: path.join(__dirname, '..', 'pos'), day: '2027-01-15', out: path.join(os.tmpdir(), 'seven-login'), login, onStage: (m) => { seen.push(m); console.log('   ' + m); } }); console.log('  =', r.kind, r.msg); return { ...r, seen: seen.join('\n') }; }
 (async () => {
-  let r = await go({ pass: 'p@ss|ไทย', db: 'DB_4', line: 4 }); assert(r.seen.includes('เข้า Sea & Hill แล้ว')); assert(r.seen.includes('เปิดเมนู 4.ขาย')); assert(!r.seen.includes('p@ss')); console.log('ok  login ถึงหน้าหลัก');
+  let r = await go({ pass: 'p@ss|ไทย', db: 'DB_4', line: 4 }); assert(r.seen.includes('ปิดหน้าต่าง Check for Update')); assert(r.seen.includes('เข้า Sea & Hill แล้ว')); assert(r.seen.includes('เปิดเมนู 4.ขาย')); assert(!r.seen.includes('p@ss')); console.log('ok  login ถึงหน้าหลัก');
   r = await go({ pass: 'p@ss|ไทย', db: 'DB_9', line: 4 }); assert.equal(r.kind, 'notready'); assert(!r.seen.includes('เปิดเมนู')); console.log('ok  login ฐานอื่นเปิดอยู่'); stop();
   r = await go({ pass: 'ผิด', db: 'DB_4', line: 4 }); assert.equal(r.kind, 'login'); assert.match(r.msg, /ไม่ถูกต้อง/); console.log('ok  login รหัสผิด'); stop();
   r = await go({ pass: 'p@ss|ไทย', db: 'DB_4', line: 1 }); assert.equal(r.kind, 'login'); console.log('ok  login เลือกผิดบรรทัด'); stop();
