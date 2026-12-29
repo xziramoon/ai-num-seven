@@ -2,7 +2,7 @@
 const { app, BrowserWindow, Tray, Menu, ipcMain, powerMonitor, safeStorage, clipboard, shell, nativeImage, Notification, screen } = require('electron');
 const path = require('path'), fs = require('fs'), crypto = require('crypto');
 const { Auto, key, addDays, thai, hm, money, message, spanText, cleanConfig, checkConfig, recipients } = require('./auto');
-const month = require('./month'), line = require('./line'), store = require('./store'), { pull } = require('./puller'), { createUpdater } = require('./updater');
+const month = require('./month'), line = require('./line'), store = require('./store'), { pull } = require('./puller'), { createUpdater } = require('./updater'), { eng } = require('./eng');
 const NAME = 'ไอ้หนุ่มเซเว่น', TICK_MS = 10000, FAKE = !app.isPackaged && process.env.SEVEN_FAKE; // FAKE ใช้ตอนทดสอบเท่านั้น
 if (FAKE) app.setPath('userData', fs.mkdtempSync(path.join(app.getPath('temp'), 'seven-fake-')));
 let win, warnWin, tray, auto, upd = null, busy = false, quitting = false, locked = false, last = null, live = { mood: 'idle', text: '' };
@@ -29,6 +29,9 @@ function setPos(p) { // p = {on,pass,db,line}
   const old = store.read(file('pos.json')) || {}; store.write(file('pos.json'), { db: p.db, line: p.line, bad: p.pass || p.db !== old.db || p.line !== old.line ? '' : old.bad || '' });
 }
 const checkPos = (p) => !p.on ? '' : !p.pass && !posCfg() ? 'ใส่รหัสผ่าน Sea & Hill' : p.pass.length > 100 ? 'รหัสผ่านยาวเกินไป' : !p.db || p.db.length > 60 ? 'ใส่ชื่อฐานข้อมูล' : !Number.isInteger(p.line) || p.line < 1 || p.line > 10 ? 'บรรทัดฐานข้อมูลต้องเป็น 1–10' : '';
+function fixPos() { // รหัสที่บันทึกไว้ก่อนหน้าเป็นแป้นไทย แปลงให้แล้วเริ่มลองใหม่
+  try { const c = posCfg(); if (!c || FAKE) return; const old = safeStorage.decryptString(fs.readFileSync(file('pos-pass.bin'))), now = eng(old); if (now !== old) { setPos({ on: true, pass: now, db: c.db, line: c.line }); log('รหัส Sea & Hill ถูกพิมพ์ด้วยแป้นไทย แปลงเป็นอังกฤษแล้ว'); } } catch (e) { log('ตรวจรหัส Sea & Hill ไม่ได้: ' + e.message); }
+}
 async function posPull(o) {
   const c = posCfg(); let login = null;
   if (c) { let pass = ''; if (!c.bad) try { pass = safeStorage.decryptString(fs.readFileSync(file('pos-pass.bin'))); } catch (e) { log('เปิดรหัส Sea & Hill ไม่ได้ ให้ใส่ใหม่'); } login = { pass, db: c.db, line: c.line }; }
@@ -212,7 +215,7 @@ function ipc() {
     if (a.cfg.auto && !c.auto) return {error:'ตรวจผู้รับและช่วงเวลาอย่างน้อย 30 นาที'};
     const bad = checkConfig(c,hasToken() || !!token);
     if (bad || (token && !tokenOk(token))) return {error:bad || 'ตรวจ LINE token อีกครั้ง'};
-    const pos = a.pos && {on:!!a.pos.on, pass:String(a.pos.pass || ''), db:String(a.pos.db || '').trim(), line:Number(a.pos.line)}, badPos = pos && checkPos(pos);
+    const pos = a.pos && {on:!!a.pos.on, pass:String(a.pos.pass || ''), db:String(a.pos.db || '').trim(), line:Number(a.pos.line)}, typed = pos && pos.pass; if (pos) pos.pass = eng(pos.pass); const badPos = pos && checkPos(pos);
     if (badPos) return {error:badPos};
     const changed = c.owner !== auto.c.owner, retest = changed || !!token;
     if (changed) c.auto = false;
@@ -230,7 +233,7 @@ function ipc() {
     } catch (e) { return {error:e.message}; }
     if (retest) { conn = null; toName = ''; }
     refresh('idle','บันทึกแล้ว');
-    return {retest};
+    return {retest, note:typed && pos.on && typed !== pos.pass ? 'รหัส Sea & Hill พิมพ์เป็นไทยอยู่ แปลงเป็นอังกฤษให้แล้ว' : ''};
   });
   on('test', () => exclusive(async () => { const r = await connect(true); refresh(r.ok ? 'happy' : 'sad', r.ok ? 'ส่งข้อความทดสอบให้ '+whoText()+' แล้ว เปิด LINE ดูได้เลย' : 'ส่งทดสอบไม่ได้ '+r.error); return {}; }));
   on('friend', async () => {
@@ -272,7 +275,7 @@ else {
       try { store.write(file('state.json'),s); }
       catch (e) { storageFault = true; auto.c.auto = false; throw e; }
     });
-    ipc(); const fresh = store.read(file('after-update.json')); if (fresh) { fs.rmSync(file('after-update.json'), { force: true }); log('อัปเดตเป็นรุ่น ' + app.getVersion()); }
+    fixPos(); ipc(); const fresh = store.read(file('after-update.json')); if (fresh) { fs.rmSync(file('after-update.json'), { force: true }); log('อัปเดตเป็นรุ่น ' + app.getVersion()); }
     createWin(!((process.argv.includes('--tray') || (fresh && fresh.hidden)) && auto.c.auto));
     tray = new Tray(icon().resize({ width: 16, height: 16 })); tray.on('click', show); tray.setContextMenu(Menu.buildFromTemplate([{ label: 'เปิดหน้าต่าง', click: show }, { type: 'separator' }, { label: 'ปิดแอป (หยุดส่งอัตโนมัติ)', click: () => { if (!busy) { quitting = true; app.quit(); } else notify(NAME, 'กำลังทำงานอยู่ รอให้เสร็จก่อนนะครับ'); } }]));
     powerMonitor.on('lock-screen', () => { locked = true; }); powerMonitor.on('unlock-screen', () => { locked = false; }); setInterval(() => { tick().catch((e) => log('tick: ' + e.message)); }, TICK_MS); refresh();

@@ -59,6 +59,7 @@ function settings(open) {
   const p = state.pos;
   $('posOn').checked = p.on; $('posPass').value = ''; $('posDb').value = p.db; $('posLine').value = p.line;
   $('posPass').placeholder = p.on ? 'บันทึกไว้แล้ว เว้นว่างเพื่อใช้ค่าเดิม' : '';
+  $('posPass').type = 'password'; $('posShow').textContent = 'ดูรหัส'; $('posThai').hidden = true;
   $('posNote').className = p.bad ? 'bad' : ''; $('posNote').textContent = p.bad ? p.bad + ' • แก้แล้วใส่รหัสใหม่' : 'รหัสเก็บแบบเข้ารหัสในเครื่องนี้ ชื่อผู้ใช้ใช้ตัวที่ Sea & Hill จำไว้';
   $('posOn').onchange();
   $('from').value = clock(c.from);
@@ -70,6 +71,8 @@ $('owner').oninput = () => {
   $('confirm').checked = false;
   $('confirm').required = !$('verify').hidden;
 };
+$('posPass').oninput = () => { $('posThai').hidden = !/[\u0e00-\u0e7f]/.test($('posPass').value); };
+$('posShow').onclick = () => { const see = $('posPass').type === 'password'; $('posPass').type = see ? 'text' : 'password'; $('posShow').textContent = see ? 'ซ่อนรหัส' : 'ดูรหัส'; };
 $('posOn').onchange = () => { const on = $('posOn').checked; $('posBox').hidden = !on; $('posDb').required = $('posLine').required = on; $('posPass').required = on && !state.pos.on; };
 $('nav').onclick = () => { if ($('settings').hidden) settings(true); };
 $('t-home').onclick = $('back').onclick = () => settings(false);
@@ -88,7 +91,8 @@ $('settings').onsubmit = async e => {
   const r = await api.save({cfg,boot:$('boot').checked,pos:{on:$('posOn').checked,pass:$('posPass').value,db:$('posDb').value,line:$('posLine').valueAsNumber},token:$('token').value,confirmOwner:$('confirm').checked,confirmSettings:true});
   if (r.error) return say(r.error);
   settings(false);
-  if (r.retest) { say('บันทึกแล้ว กำลังส่งข้อความทดสอบ'); await test(); }
+  if (r.note && !r.retest) say(r.note);
+  else if (r.retest) { say('บันทึกแล้ว กำลังส่งข้อความทดสอบ'); await test(); }
   else say(cfg.auto ? 'บันทึกแล้ว' : 'บันทึกแล้ว • เปิดสวิตช์เมื่อต้องการส่งอัตโนมัติ');
 };
 async function test() { const r = await api.test(); if (r.error) say(r.error); }

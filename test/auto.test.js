@@ -99,6 +99,10 @@ let n = 0; const T = async (name, f) => { await f(); n++; console.log('ok  ' + n
     const run = (rows) => pull({ day: '2026-12-02', from: '2026-12-01', cmd: process.execPath, args: ['-e', `console.log(JSON.stringify({t:'ok',date:'2026-12-02',net:3.3,goods:3.3,discount:0,image:'',rows:${JSON.stringify(rows)}}))`] }); const r1 = { date: '2026-12-01', net: 1.1, goods: 1.1, discount: 0 }, r2 = { date: '2026-12-02', net: 2.2, goods: 2.2, discount: 0 };
     assert.equal((await run([r1, r2])).ok, true); assert.equal((await run([r2, r1])).ok, false); assert.equal((await run([r2])).ok, false); assert.equal((await run([])).ok, false);
   });
+  await T('รหัสแป้นไทยเป็นอังกฤษ', () => {
+    const { eng, EN, TH } = require('../src/eng'); assert.equal(EN.length, TH.length); assert.equal(new Set(TH).size, TH.length);
+    assert.equal(eng('ฟหกด'), 'asdf'); assert.equal(eng('ๅ/-ภ'), '1234'); assert.equal(eng('ฟิแๅ/-'), 'abc123'); assert.equal(eng('Shop-1/2'), 'Shop-1/2'); assert.equal(eng('ab-ฟ'), 'ab-a'); assert.equal(eng(''), '');
+  });
   await T('ไฟล์ CSV', async () => {
     const { parse } = require('../src/csv'), M = require('../src/month'), fs = require('fs'), os = require('os'), path = require('path');
     const enc = (t) => Buffer.from([...t].map((c) => c.charCodeAt(0) >= 0xe00 ? c.charCodeAt(0) - 0xe00 + 0xa0 : c.charCodeAt(0))), head = 'เอกสารวันที่,มูลค่าสินค้า,มูลค่าส่วนลด,มูลค่าหลังหักส่วนลด,มูลค่ายกเว้นภาษี,ยอดก่อนภาษี,ภาษีมูลค่าเพิ่ม,มูลค่าหลังคิดภาษี,มูลค่าสินค้าภาษีอัตราศูนย์,มูลค่าสุทธิ';

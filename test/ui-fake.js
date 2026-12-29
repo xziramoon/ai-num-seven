@@ -21,6 +21,9 @@ app.whenReady().then(async()=>{
   await wait("$('settings').hidden && state.hasToken && !state.busy && $('conn').className==='ok'"); // บันทึกแล้วส่งทดสอบเอง
   await run("$('nav').click(); $('posOn').click()");
   assert(await run("!$('posBox').hidden && $('posPass').required"));
+  await run("$('posPass').value='ฟหก'; $('posPass').oninput(); $('posShow').click()"); assert(await run("!$('posThai').hidden && $('posPass').type==='text'"));
+  if (process.env.SHOT) { await new Promise(r=>setTimeout(r,400)); require('fs').writeFileSync(process.env.SHOT+'2.png',(await win.webContents.capturePage()).toPNG()); }
+  await run("$('posDb').value='DB_1'; $('posLine').value='4'; $('settings').requestSubmit()"); await wait("state.pos.on && $('say').textContent.includes('แปลงเป็นอังกฤษ')"); await run("$('nav').click()"); assert(await run("$('posPass').type==='password'"));
   await run("$('posPass').value='secret'; $('posDb').value='DB_1'; $('posLine').value='4'; $('settings').requestSubmit()");
   await wait("state.pos.on && state.pos.line===4 && $('settings').hidden");
   assert(!(await run("JSON.stringify(state)")).includes('secret'));

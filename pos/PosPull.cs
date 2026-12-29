@@ -562,6 +562,9 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
     public void Ok() { PostMessage(H, 0x0010, IntPtr.Zero, IntPtr.Zero); } // กล่องที่มีแต่ OK
     public void No() { PostMessage(H, 0x0111, new IntPtr(7), IntPtr.Zero); }
     // แทนข้อความในช่องแบบเดียวกับพิมพ์จริง แล้วเทียบแค่ความยาว (ช่องรหัสผ่านอ่านกลับไม่ได้)
+    // เปลี่ยนแป้นของช่องนั้นเป็นอังกฤษ ถ้าเครื่องมีแป้นอังกฤษอยู่แล้ว
+    [DllImport("user32.dll")] static extern int GetKeyboardLayoutList(int n, IntPtr[] l);
+    public static void English(IntPtr box) { IntPtr[] l = new IntPtr[32]; int n = GetKeyboardLayoutList(32, l); for (int i = 0; i < n; i++) if ((l[i].ToInt64() & 0x3FF) == 9) { PostMessage(box, 0x0050, IntPtr.Zero, l[i]); Thread.Sleep(200); return; } }
     public static bool Put(IntPtr box, string s) { IntPtr r; SendMessageTimeout(box, 0x00B1, IntPtr.Zero, new IntPtr(-1), 2, 3000, out r); SendMessageTimeout(box, 0x00C2, new IntPtr(1), s, 2, 3000, out r); SendMessageTimeout(box, 0x000E, IntPtr.Zero, IntPtr.Zero, 2, 3000, out r); return r.ToInt64() == s.Length; }
   }
 
@@ -633,7 +636,7 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
     public virtual string Title() { try { return root.Current.Name; } catch (ElementNotAvailableException) { return ""; } }
     AutomationElement Field(string under) { AutomationElement s = Scope(under); return s == null ? null : s.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit)); }
     public virtual string User() { try { AutomationElement e = Field("รหัสผู้ใช้:"); object v; return e == null ? null : e.TryGetCurrentPattern(ValuePattern.Pattern, out v) ? ((ValuePattern)v).Current.Value : e.Current.Name; } catch (ElementNotAvailableException) { return null; } }
-    public virtual bool Pass(string s) { try { AutomationElement e = Field("รหัสผ่าน:"); return e != null && e.Current.IsPassword && e.Current.NativeWindowHandle != 0 && Notice.Put(new IntPtr(e.Current.NativeWindowHandle), s); } catch (ElementNotAvailableException) { return false; } }
+    public virtual bool Pass(string s) { try { AutomationElement e = Field("รหัสผ่าน:"); if (e == null || !e.Current.IsPassword || e.Current.NativeWindowHandle == 0) return false; IntPtr h = new IntPtr(e.Current.NativeWindowHandle); Notice.English(h); return Notice.Put(h, s); } catch (ElementNotAvailableException) { return false; } }
     public virtual void FrontLogin() { if (GetForegroundWindow() == main) return; SetForegroundWindow(main); Thread.Sleep(400); if (GetForegroundWindow() == main) return; ShowWindow(main, 6); Thread.Sleep(300); ShowWindow(main, 9); Thread.Sleep(600); }
     public virtual void CloseUpdate() { List<int> ids = Pids(); foreach (AutomationElement w in AutomationElement.RootElement.FindAll(TreeScope.Children, Condition.TrueCondition)) try { object p; if (ids.Contains(w.Current.ProcessId) && w.Current.Name.IndexOf("Update", StringComparison.OrdinalIgnoreCase) >= 0 && w.TryGetCurrentPattern(WindowPattern.Pattern, out p)) ((WindowPattern)p).Close(); } catch (ElementNotAvailableException) { } catch (InvalidOperationException) { } }
     public virtual Notice Said() { return pid == 0 ? null : Notice.Of(pid); }
