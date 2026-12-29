@@ -21,6 +21,21 @@ const icon = () => nativeImage.createFromPath(path.join(__dirname, 'ui', 'icon.p
 const hasToken = () => fs.existsSync(file('line-token.bin'));
 function setToken(t) { if (FAKE) return fs.writeFileSync(file('line-token.bin'), 'x'); if (!safeStorage.isEncryptionAvailable()) throw new Error('เครื่องนี้เข้ารหัส token ไม่ได้'); fs.writeFileSync(file('line-token.bin'), safeStorage.encryptString(t)); }
 const readToken = () => safeStorage.decryptString(fs.readFileSync(file('line-token.bin')));
+// ล็อกอิน Sea & Hill เอง: รหัสเข้ารหัสด้วยบัญชี Windows แบบเดียวกับ token ไม่ส่งกลับไปที่หน้าจอ ไม่ลง log
+const posCfg = () => { const p = store.read(file('pos.json')); return p && fs.existsSync(file('pos-pass.bin')) ? p : null; };
+function setPos(p) { // p = {on,pass,db,line}
+  if (!p.on) { for (const f of ['pos.json', 'pos-pass.bin']) fs.rmSync(file(f), { force: true }); return; }
+  if (p.pass) { if (!FAKE && !safeStorage.isEncryptionAvailable()) throw new Error('เครื่องนี้เข้ารหัสไม่ได้'); fs.writeFileSync(file('pos-pass.bin'), FAKE ? 'x' : safeStorage.encryptString(p.pass)); }
+  const old = store.read(file('pos.json')) || {}; store.write(file('pos.json'), { db: p.db, line: p.line, bad: p.pass || p.db !== old.db || p.line !== old.line ? '' : old.bad || '' });
+}
+const checkPos = (p) => !p.on ? '' : !p.pass && !posCfg() ? 'ใส่รหัสผ่าน Sea & Hill' : p.pass.length > 100 ? 'รหัสผ่านยาวเกินไป' : !p.db || p.db.length > 60 ? 'ใส่ชื่อฐานข้อมูล' : !Number.isInteger(p.line) || p.line < 1 || p.line > 10 ? 'บรรทัดฐานข้อมูลต้องเป็น 1–10' : '';
+async function posPull(o) {
+  const c = posCfg(); let login = null;
+  if (c) { let pass = ''; if (!c.bad) try { pass = safeStorage.decryptString(fs.readFileSync(file('pos-pass.bin'))); } catch (e) { log('เปิดรหัส Sea & Hill ไม่ได้ ให้ใส่ใหม่'); } login = { pass, db: c.db, line: c.line }; }
+  const r = await pull({ dir: posDir, login, ...o });
+  if (r.kind === 'login') { store.write(file('pos.json'), { ...c, bad: r.msg }); r.msg += ' • หยุดล็อกอินเองแล้ว แก้ในหน้าตั้งค่า'; notify(NAME, r.msg); }
+  return r;
+}
 const tokenOk = (t) => /^[\x21-\x7e]{20,1000}$/.test(t);
 async function push(to, text, k) { if (FAKE) { log('FAKE push ' + to.slice(0, 3)); return { ok: true, retry: false, error: '' }; } let t; try { t = readToken(); } catch (e) { return { ok: false, retry: false, error: 'เปิดรหัส LINE ไม่ได้ ให้ใส่ token ใหม่' }; } return line.push(t, to, text, k); }
 
@@ -45,11 +60,12 @@ function state() {
   return { version:app.getVersion(), update:upd ? upd.state() : {status:'dev'}, cfg:c,
     hasToken:hasToken(), boot:!FAKE && bootOn(), busy, live, history, conn, status:statusNow(plan),
     warning:storageFault ? 'ข้อมูลสถานะเสีย ระงับส่ง ให้ผู้ดูแลตรวจสอบ' :
-      !c.owner ? 'ยังไม่ได้ใส่ไลน์ที่รับยอด ดูหน้าตั้งค่า' : auto.s.pause ||
+      !c.owner ? 'ยังไม่ได้ใส่ไลน์ที่รับยอด ดูหน้าตั้งค่า' : posCfg()?.bad ? 'ล็อกอิน Sea & Hill เองไม่ได้ ดูหน้าตั้งค่า' : auto.s.pause ||
       (history.some(x=>x.problem) ? 'มีรายการต้องตรวจสอบ ดูประวัติด้านล่าง' : ''),
     last:last && {dayText:thai(last.date),netText:money(last.net),goodsText:money(last.goods),discountText:money(last.discount),
       monthText:!last.month ? '' : last.month.error ? 'ยอดสะสม: '+last.month.error : 'สะสม '+spanText(last.month)+'  '+money(last.month.net)+' บาท'+(last.month.via ? last.month.via === 'csv' ? ' · จาก CSV' : ' · อ่านจากภาพ' : ''),
       available:last.date === yesterday() && !storageFault},
+    pos:(c => c ? {on:true, db:c.db, line:c.line, bad:c.bad || ''} : {on:false, db:'', line:'', bad:''})(posCfg()),
     plan:plan.why || 'กำลังจะทำงาน', range:hm(c.from)+'–'+hm(c.to) };
 }
 const whoText = () => (toName ? 'ไลน์ "'+toName+'"' : 'ไลน์ที่ลงท้าย '+auto.c.owner.slice(-4));
@@ -100,7 +116,7 @@ async function warn(sec) {
 }
 async function doPull(day) {
   last = preview = null; log('เริ่มดึงยอด ' + day); refresh('work', 'กำลังไปเปิด Sea & Hill'); await barOpen().catch((e) => log('แถบสถานะ: ' + e.message)); if (win && win.isVisible()) win.minimize(); await sleep(400);
-  const r = FAKE ? (await sleep(300), (FAKE === 'fail' || (FAKE === 'sequence' && fakePulls++ > 0)) ? { ok: false, kind: 'stop', msg: 'ไม่เจอเมนู 4.14 จึงไม่คลิก', image: '' } : { ok: true, date: day, goods: 12500, discount: 155, net: 12345, image: '' }) : await pull({ dir: posDir, day, out: results(), onStage: (m) => { log(m); refresh('work', m); } });
+  const r = FAKE ? (await sleep(300), (FAKE === 'fail' || (FAKE === 'sequence' && fakePulls++ > 0)) ? { ok: false, kind: 'stop', msg: 'ไม่เจอเมนู 4.14 จึงไม่คลิก', image: '' } : { ok: true, date: day, goods: 12500, discount: 155, net: 12345, image: '' }) : await posPull({ day, out: results(), onStage: (m) => { log(m); refresh('work', m); } });
   if (r.ok) { last = { ...r, at: new Date() }; log('สำเร็จ'); const csv = path.join(results(), 'sales.csv'); try { if (!fs.existsSync(csv)) fs.writeFileSync(csv, '\ufeffdate,run_at,goods,discount,net,image\r\n'); fs.appendFileSync(csv, `${r.date},${key(last.at)} ${last.at.toTimeString().slice(0, 8)},${r.goods.toFixed(2)},${r.discount.toFixed(2)},${r.net.toFixed(2)},${path.basename(r.image || '')}\r\n`); } catch (e) { log('เขียน sales.csv ไม่ได้: ' + e.message); } } else { if (r.kind === 'nosale') r.msg = 'รายงานไม่ครบ ยังยืนยันยอดศูนย์ไม่ได้'; if (r.image) log('ภาพที่อ่านไม่ได้: ' + path.basename(r.image)); log(`หยุด (${r.kind}): ${r.msg}`); }
   return r;
 }
@@ -110,7 +126,7 @@ async function doMonth(day) {
   const from = month.first(day); let via = 'image';
   if (from !== day) {
     const say = (m) => refresh('work', `ยอดสะสม 1–${Number(day.slice(8))}: ${m}`); log(`ยอดสะสม ${from} ถึง ${day} จาก CSV`); say('กำลังดึง');
-    const r = FAKE ? { ok: true, from, to: day, rows: Array.from({ length: Number(day.slice(8)) }, (_, i) => day.slice(0, 8) + String(i + 1).padStart(2, '0')).map((date) => date === day ? { date, net: last.net, goods: last.goods, discount: last.discount } : { date, net: 1000, goods: 1000, discount: 0 }) } : await pull({ dir: posDir, day, from, csv: true, out: results(), onStage: (m) => { log(m); say(m); } });
+    const r = FAKE ? { ok: true, from, to: day, rows: Array.from({ length: Number(day.slice(8)) }, (_, i) => day.slice(0, 8) + String(i + 1).padStart(2, '0')).map((date) => date === day ? { date, net: last.net, goods: last.goods, discount: last.discount } : { date, net: 1000, goods: 1000, discount: 0 }) } : await posPull({ day, from, csv: true, out: results(), onStage: (m) => { log(m); say(m); } });
     if (r.ok) {
       const now = {}; month.add(now, last); const bad = month.absorb(now, r, day);
       if (bad) { log('ยอดสะสมไม่ได้: ' + bad); last.month = { error: bad }; return null; }
@@ -120,7 +136,7 @@ async function doMonth(day) {
   }
   for (let i = 0, c; i < 6 && (c = month.next(days, day)); i++) {
     const say = (m) => refresh('work', `ยอดสะสม ${Number(c.from.slice(8))}–${Number(c.to.slice(8))}: ${m}`); log(`ยอดสะสม ${c.from} ถึง ${c.to}`); say('กำลังดึง');
-    const r = FAKE ? { ok: true, from: c.from, to: c.to, rows: [c.from, c.to].map((date) => date === day ? { date, net: last.net, goods: last.goods, discount: last.discount } : { date, net: 1000, goods: 1000, discount: 0 }) } : await pull({ dir: posDir, day: c.to, from: c.from, out: results(), onStage: (m) => { log(m); say(m); } });
+    const r = FAKE ? { ok: true, from: c.from, to: c.to, rows: [c.from, c.to].map((date) => date === day ? { date, net: last.net, goods: last.goods, discount: last.discount } : { date, net: 1000, goods: 1000, discount: 0 }) } : await posPull({ day: c.to, from: c.from, out: results(), onStage: (m) => { log(m); say(m); } });
     const bad = r.ok ? month.absorb(days, r, day) : r.msg;
     if (bad) { log('ยอดสะสมไม่ได้: ' + bad + (r.image ? ' ภาพ: ' + path.basename(r.image) : '')); last.month = { error: bad }; return r.kind === 'user' ? r : null; }
     keep();
@@ -196,6 +212,8 @@ function ipc() {
     if (a.cfg.auto && !c.auto) return {error:'ตรวจผู้รับและช่วงเวลาอย่างน้อย 30 นาที'};
     const bad = checkConfig(c,hasToken() || !!token);
     if (bad || (token && !tokenOk(token))) return {error:bad || 'ตรวจ LINE token อีกครั้ง'};
+    const pos = a.pos && {on:!!a.pos.on, pass:String(a.pos.pass || ''), db:String(a.pos.db || '').trim(), line:Number(a.pos.line)}, badPos = pos && checkPos(pos);
+    if (badPos) return {error:badPos};
     const changed = c.owner !== auto.c.owner, retest = changed || !!token;
     if (changed) c.auto = false;
     if (changed && !a.confirmOwner) return {error:'ติ๊กยืนยันไลน์ที่รับยอดก่อน'};
@@ -204,6 +222,7 @@ function ipc() {
       preview = null;
       if (c.auto) auto.save();
       if (token) setToken(token);
+      if (pos) setPos(pos);
       store.write(file('settings.json'), c);
       auto.c = c;
       if (a.confirmSettings && auto.s.pause) { delete auto.s.pause; auto.save(); }

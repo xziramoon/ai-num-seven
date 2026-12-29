@@ -7,7 +7,14 @@ class Fake : Ui {
   public override void Watch() { dlg = extra = false; } public override bool SaveReady() { return dlg && mode != 2; } public override bool SaveOther() { return dlg || extra; } public override void Dismiss() { dismissed++; dlg = extra = false; }
   public override bool SaveAs(string f) { saves++; dlg = false; extra = mode == 5; if (mode != 4) System.IO.File.WriteAllText(f, mode == 3 && saves == 1 ? body.Replace("Grand Total", "") : body); return true; }
   public override Bitmap Screenshot() { return new Bitmap(1366, 768); }
+  // หน้าล็อกอินจำลอง: logs = none/login/ok/list/warn/main
+  public string at = "main", pass, title = "DB_2 : Sea And Hill POS Version", said; public bool wrong, noBackup; public int row, launches, logins, answers; int gridClicks;
+  public override string Stage() { return at == "none" ? "none" : at == "main" || at == "warn" ? "main" : "login"; } public override void Launch() { launches++; at = "login"; } public override string Title() { return title; } public override string User() { return "u"; }
+  public override bool Pass(string s) { pass = s; return true; } public override void FrontLogin() { } public override bool Enabled() { return at != "warn"; }
+  public override Notice Said() { if (said != null) return new Notice { Title = "x", Text = said }; if (at == "ok") return new Notice { Title = "ยินดีต้อนรับ", Text = "a" }; if (at == "bad") return new Notice { Title = "ผิดพลาด", Text = "รหัสผิด" }; if (at == "warn") return new Notice { Title = "เตือน", Text = "กรุณาสำรองข้อมูลประจำวัน" }; return null; }
+  public override void Answer(Notice m, bool no) { answers++; if (at == "ok" && !no) at = "list"; else if (at == "warn" && no) at = "main"; else if (at == "bad") at = "login"; }
   Rectangle R(string name, string id, string under) {
+    if (id == "_buttonLogin") return at == "login" ? new Rectangle(893, 438, 87, 24) : Rectangle.Empty; if (id == "_gridDatabaseList") return at == "list" ? new Rectangle(384, 467, 598, 184) : Rectangle.Empty;
     if (name == "CSV Export") return st == "report" ? new Rectangle(982, 91, 84, 22) : Rectangle.Empty;
     if (name == "4.ขาย") return new Rectangle(162, 23, 50, 18); if (name == "4.14.รายงานสรุป") return new Rectangle(162, 352, 203, 22); if (name != null && name.StartsWith("4.14.2")) return new Rectangle(365, 376, 316, 22);
     if (st == "dlg" || st == "cal") { if (id == "_processButton") return new Rectangle(983, 585, 86, 26); if (id == "_iconSearch") return new Rectangle(under[0] == 'จ' ? 583 : 963, 183, 18, 21); if (id == "monthCalendar1" && st == "cal") return new Rectangle(346, 232, 200, 162); } return Rectangle.Empty;
@@ -22,6 +29,7 @@ class Fake : Ui {
   public override void Sleep(int ms) { n++; if (user != null) p = user(n, p); } public override bool Esc() { return esc != null && esc(n); } public override bool Typed(bool m) { return keys != null && keys(n); }
   public override string Edit(string u) { return Dates.Pos(u[0] == 'จ' ? from : to); }
   public override void Click() {
+    if (at == "login") { logins++; at = wrong || pass != "p@ss|ไทย" ? "bad" : "ok"; return; } if (at == "list") { if (++gridClicks % 2 == 0) { row = (p.Y - 467 - 17) / 17 + 1; title = "DB_" + row + " : Sea And Hill POS Version"; at = noBackup ? "main" : "warn"; } return; }
     if (st == "report" && R("CSV Export", null, null).Contains(p)) { exports++; dlg = mode != 1; return; }
     clicks++; if (st == "home") st = "menu"; else if (st == "sub") st = "dlg";
     else if (st == "dlg") { if (p.Y < 210) { pane = p.X < 700 ? "จ" : "ถ"; DateTime d = pane == "จ" ? from : to; shown = new DateTime(d.Year, d.Month, 1); st = "cal"; } else st = "report"; }
@@ -66,6 +74,19 @@ class T {
     csv("วันที่ไม่ตรง", f => f.body = f.body.Replace("27/12", "26/12"), (r, f) => r.Contains("ไม่ตรง") && f.exports == 3);
     csv("โดนเมาส์ตอนจะกด", f => f.user = (n, p) => f.st == "report" && f.exports == 0 && n % 97 == 0 ? new Point(p.X + 60, p.Y + 40) : p, (r, f) => r == "OK");
     csv("รายงานไม่ขึ้น", f => f.rep = new Bitmap(1366, 736), (r, f) => r.Contains("รายงานไม่ขึ้น") && f.exports == 0);
+    Action<string, int, Action<Fake>, Func<string, Fake, bool>> log1 = delegate(string name, int line, Action<Fake> set, Func<string, Fake, bool> want) {
+      DateTime d = new DateTime(2027, 1, 16); Fake f = new Fake { from = d, to = d, rep = new Bitmap(good), at = "none" }; set(f); List<string> log = new List<string>(); string r;
+      Bot b = new Bot(f, log.Add); b.LoadMs = 6000; b.Pass = "p@ss|ไทย"; b.Db = "DB_" + 2; b.Line = line; try { r = "OK " + b.Run(d.AddDays(-1)).Net; } catch (Exception e) { r = e.GetType().Name + " " + e.Message; }
+      bool ok = want(r, f) && !string.Join(" ", log.ToArray()).Contains("p@ss"); if (!ok) bad++; Console.WriteLine((ok ? "ok  " : "FAIL ") + "ล็อกอิน " + name + " | " + r + " | logins " + f.logins + " row " + f.row); if (!ok) Console.WriteLine(string.Join("\n     ", log.ToArray()));
+    };
+    log1("เปิดโปรแกรมเองจนได้ยอด", 2, f => { }, (r, f) => r == "OK 12345.00" && f.launches == 1 && f.logins == 1 && f.row == 2 && f.answers == 2);
+    log1("ค้างหน้าล็อกอินอยู่ ไม่มีเตือนสำรอง", 2, f => { f.at = "login"; f.noBackup = true; }, (r, f) => r == "OK 12345.00" && f.launches == 0);
+    log1("เปิดไว้แล้ว ไม่ต้องทำอะไร", 2, f => f.at = "main", (r, f) => r == "OK 12345.00" && f.logins == 0);
+    log1("รหัสผิด ลองครั้งเดียว", 2, f => f.wrong = true, (r, f) => r.StartsWith("BadLogin") && r.Contains("รหัสผิด") && f.logins == 1);
+    log1("เลือกผิดบรรทัด", 3, f => { }, (r, f) => r.StartsWith("BadLogin") && f.row == 3 && f.st == "home");
+    log1("คนเปิดฐานอื่นไว้", 2, f => { f.at = "main"; f.title = "DB_9 : Sea And Hill POS"; }, (r, f) => r.StartsWith("NotReady") && f.clicks == 0);
+    log1("ข้อความไม่รู้จัก", 2, f => { f.at = "login"; f.said = "แปลก"; }, (r, f) => r.StartsWith("NotReady") && r.Contains("แปลก") && f.answers == 0);
+    foreach (int k0 in new[] { 4, 8, 12, 16, 20, 24, 30 }) { int k = k0; log1("โดนเมาส์จังหวะ " + k, 2, f => f.user = (n, p) => n >= k && n < k + 8 ? new Point(p.X + 30, p.Y + 9) : p, (r, f) => r == "OK 12345.00" && f.logins == 1); }
     Go("ตัวเลขไม่ลงตัว ไม่ใช้", mis, null, (r, f, l) => r.StartsWith("StopException"));
     Console.WriteLine(bad == 0 ? "bot ผ่านทั้งหมด" : "bot พลาด " + bad); return bad;
   }

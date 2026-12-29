@@ -39,6 +39,7 @@ summary{cursor:pointer;font-weight:700;color:#b3201c;padding:6px 0}
 #confirmSend::backdrop,#confirmDel::backdrop,#friendBox::backdrop{background:#2a100e66}
 #confirmSend pre{margin:10px 0 16px}
 #net{white-space:nowrap}
+#posNote{margin:0 0 4px;font-size:14px;line-height:1.4;color:#735450}#posNote.bad{color:#b3201c;font-weight:600}
 #howrow{display:flex;gap:12px;align-items:center}#friend{flex:none;min-height:38px}
 #friendBox{padding:18px;text-align:center;background:#fff;border-radius:12px}#friendBox ol{text-align:left;margin:12px 0;padding-left:22px}#qr{width:240px;height:240px;margin-top:8px}
 #confirmDel{padding:14px;background:#fff4d6;border-radius:12px}

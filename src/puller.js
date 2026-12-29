@@ -2,10 +2,11 @@
 // เรียกตัวกด POS (PowerShell + C# ในโฟลเดอร์ pos) แล้วแปลงผลเป็นอ็อบเจกต์
 const { spawn } = require('child_process');
 const path = require('path'), fs = require('fs'), { parse } = require('./csv');
-function pull({ dir, day, from = '', csv = false, out, onStage = () => {}, timeoutMs = 240000, cmd, args }) {
+function pull({ dir, day, from = '', csv = false, login = null, out, onStage = () => {}, timeoutMs = 240000, cmd, args }) {
   return new Promise((resolve) => {
     const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-    const p = spawn(cmd || ps, args || ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', path.join(dir, 'pos-pull.ps1'), '-Day', day, '-Out', out, ...(from ? ['-From', from] : []), ...(csv ? ['-Csv'] : [])], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn(cmd || ps, args || ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', path.join(dir, 'pos-pull.ps1'), '-Day', day, '-Out', out, ...(from ? ['-From', from] : []), ...(csv ? ['-Csv'] : []), ...(login ? ['-Login'] : [])], { windowsHide: true, stdio: [login ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
+    if (login) { const b = (s) => Buffer.from(s, 'utf8').toString('base64'); p.stdin.on('error', () => {}); p.stdin.end(`${login.pass ? b(login.pass) : ''}|${b(login.db)}|${login.line}\n`); } // ส่งทาง stdin ไม่ให้รหัสโผล่ในรายการโปรแกรม
     let buf = '', errText = '', result = null, done = false;
     const end = (r) => { if (done) return; done = true; clearTimeout(timer); resolve(r); };
     let timer; const alive = () => { clearTimeout(timer); timer = setTimeout(() => { p.kill(); end({ ok: false, kind: 'stop', msg: 'ค้างนานเกินไป จึงหยุด', image: '' }); }, timeoutMs); }; alive(); // นับใหม่ทุกครั้งที่ตัวดึงยอดรายงานตัว

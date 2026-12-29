@@ -20,7 +20,7 @@
 <main>
 <nav role="tablist">
 <button role="tab" id="t-home" aria-controls="home" aria-selected="true">ยอดขาย</button>
-<button role="tab" id="nav" aria-controls="settings" aria-selected="false">ตั้งเวลาและ LINE</button>
+<button role="tab" id="nav" aria-controls="settings" aria-selected="false">ตั้งค่า</button>
 </nav>
 <section id="home" role="tabpanel" aria-labelledby="t-home">
 <p id="status" role="status"><i></i><span></span></p>
@@ -42,7 +42,11 @@
 <label>รหัส U ของไลน์ที่รับยอด<input id="owner" type="password" required pattern="U[0-9a-f]{32}" autocomplete="off"></label>
 <label class="ck" id="verify"><input type="checkbox" id="confirm"> ยืนยันว่าจะส่งยอดเข้าไลน์นี้</label>
 <label class="ck"><input id="boot" type="checkbox"> เปิดแอปเองเมื่อเข้า Windows</label>
-<details><summary>ขั้นสูง • LINE และเวลาทำงาน</summary>
+<label class="ck"><input id="posOn" type="checkbox"> เปิด Sea &amp; Hill และล็อกอินเอง ถ้ายังไม่ได้เปิด</label>
+<div id="posBox" hidden><p id="posNote"></p><label>รหัสผ่าน Sea &amp; Hill<input id="posPass" type="password" autocomplete="off" maxlength="100"></label>
+<div class="grid"><label>ชื่อฐานข้อมูล<input id="posDb" maxlength="60" autocomplete="off" placeholder="ดูที่มุมซ้ายบนของโปรแกรม"></label>
+<label>อยู่บรรทัดที่<input id="posLine" type="number" min="1" max="10"></label></div></div>
+<details id="more"><summary>ขั้นสูง • LINE และเวลาทำงาน</summary>
 <label>LINE Channel access token<input type="password" autocomplete="off" id="token"></label>
 <div class="grid"><label>เริ่มได้ตั้งแต่<input type="time" id="from" required></label>
 <label>ไม่เกิน<input type="time" id="to" required></label>

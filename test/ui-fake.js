@@ -19,6 +19,15 @@ app.whenReady().then(async()=>{
   assert(await run("!$('settings').hidden && $('from').value==='07:30' && $('to').value==='20:00' && $('idle').value==='5'"));
   await run("$('owner').value='U'+'a'.repeat(32); $('owner').oninput(); $('confirm').checked=true; $('token').value='x'.repeat(30); $('settings').requestSubmit()");
   await wait("$('settings').hidden && state.hasToken && !state.busy && $('conn').className==='ok'"); // บันทึกแล้วส่งทดสอบเอง
+  await run("$('nav').click(); $('posOn').click()");
+  assert(await run("!$('posBox').hidden && $('posPass').required"));
+  await run("$('posPass').value='secret'; $('posDb').value='DB_1'; $('posLine').value='4'; $('settings').requestSubmit()");
+  await wait("state.pos.on && state.pos.line===4 && $('settings').hidden");
+  assert(!(await run("JSON.stringify(state)")).includes('secret'));
+  await run("$('nav').click()"); assert(await run("$('posPass').value==='' && !$('posPass').required && $('posOn').checked"));
+  if (process.env.SHOT) { await new Promise(r=>setTimeout(r,400)); require('fs').writeFileSync(process.env.SHOT,(await win.webContents.capturePage()).toPNG()); }
+  await run("$('posOn').click(); $('settings').requestSubmit()");
+  await wait("!state.pos.on && $('settings').hidden");
   await run("$('friend').click()");
   await wait("$('friendBox').open && document.querySelector('#qr path')");
   await run("$('friendOk').click(); $('pull').click()");

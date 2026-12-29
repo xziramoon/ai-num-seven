@@ -40,22 +40,27 @@ function render(s) {
     return row;
   }));
   if (!s.history.length) $('history').textContent = 'ยังไม่มีประวัติ';
-  if (!old || old.live.text !== s.live.text) say(s.live.text || (s.cfg.auto ? s.plan+' ครับ' : 'สวัสดีครับ เปิด Sea & Hill แล้วล็อกอินไว้ จากนั้นกดดึงยอดได้เลย'));
+  if (!old || old.live.text !== s.live.text) say(s.live.text || (s.cfg.auto ? s.plan+' ครับ' : 'สวัสดีครับ'+(s.pos.on ? '' : ' เปิด Sea & Hill แล้วล็อกอินไว้ จากนั้น')+'กดดึงยอดได้เลย'));
 }
 function settings(open) {
   $('settings').hidden = !open;
   $('home').hidden = open;
   $('nav').setAttribute('aria-selected',String(open));
   $('t-home').setAttribute('aria-selected',String(!open));
-  $('token').value = '';
+  $('token').value = $('posPass').value = '';
   if (!open) return;
   const c = state.cfg;
   $('owner').value = c.owner;
   $('confirm').checked = false;
   $('owner').oninput();
   $('token').placeholder = state.hasToken ? 'บันทึกไว้แล้ว เว้นว่างเพื่อใช้ค่าเดิม' : 'ใส่ LINE token';
-  document.querySelector('details').open = !state.hasToken;
+  $('more').open = !state.hasToken;
   $('boot').checked = state.boot;
+  const p = state.pos;
+  $('posOn').checked = p.on; $('posPass').value = ''; $('posDb').value = p.db; $('posLine').value = p.line;
+  $('posPass').placeholder = p.on ? 'บันทึกไว้แล้ว เว้นว่างเพื่อใช้ค่าเดิม' : '';
+  $('posNote').className = p.bad ? 'bad' : ''; $('posNote').textContent = p.bad ? p.bad + ' • แก้แล้วใส่รหัสใหม่' : 'รหัสเก็บแบบเข้ารหัสในเครื่องนี้ ชื่อผู้ใช้ใช้ตัวที่ Sea & Hill จำไว้';
+  $('posOn').onchange();
   $('from').value = clock(c.from);
   $('to').value = clock(c.to);
   $('idle').value = c.idle;
@@ -65,6 +70,7 @@ $('owner').oninput = () => {
   $('confirm').checked = false;
   $('confirm').required = !$('verify').hidden;
 };
+$('posOn').onchange = () => { const on = $('posOn').checked; $('posBox').hidden = !on; $('posDb').required = $('posLine').required = on; $('posPass').required = on && !state.pos.on; };
 $('nav').onclick = () => { if ($('settings').hidden) settings(true); };
 $('t-home').onclick = $('back').onclick = () => settings(false);
 $('auto').onchange = async () => {
@@ -79,7 +85,7 @@ $('settings').onsubmit = async e => {
   const owner = $('owner').value;
   const cfg = {owner, auto:state.cfg.auto && owner === state.cfg.owner,
     from:$('from').valueAsNumber/60000,to:$('to').valueAsNumber/60000,idle:$('idle').valueAsNumber};
-  const r = await api.save({cfg,boot:$('boot').checked,token:$('token').value,confirmOwner:$('confirm').checked,confirmSettings:true});
+  const r = await api.save({cfg,boot:$('boot').checked,pos:{on:$('posOn').checked,pass:$('posPass').value,db:$('posDb').value,line:$('posLine').valueAsNumber},token:$('token').value,confirmOwner:$('confirm').checked,confirmSettings:true});
   if (r.error) return say(r.error);
   settings(false);
   if (r.retest) { say('บันทึกแล้ว กำลังส่งข้อความทดสอบ'); await test(); }
