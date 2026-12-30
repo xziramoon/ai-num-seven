@@ -33,12 +33,18 @@ const signed = (n) => (n > 0 ? '+' : n < 0 ? '-' : '') + money(Math.abs(n));
 function indexText(x) { // เทียบกับกันยา 2569 ช่วงวันเดียวกัน
   if (!x || x.error) return ''; return `\nเทียบ ${spanText(x.base)}\nสุทธิ ${money(x.base.net)} บาท\nส่วนต่าง ${signed(x.diff)} บาท\nดัชนีส่วนต่าง ${signed(x.pct)}%${x.base.empty.length ? '\nเดือนฐานไม่มียอดขายวันที่ ' + x.base.empty.join(', ') : ''}\n`;
 }
+const dm = (k) => { const [, m, d] = k.split('-').map(Number); return `${d} ${MONTHS[m - 1]}`; };
+const yearSpan = (t) => `${dm(t.from)}–${dm(t.to)} ${Number(t.to.slice(0, 4)) + 543}`;
+const late0 = (t) => t.start > t.from.slice(0, 5) + '01-07'; // ต้นปีไม่มียอดในระบบ ต้องบอก ไม่ให้เข้าใจว่าครบปี
+function yearText(t) {
+  if (!t || t.error) return ''; return `\nยอดทั้งปี ${yearSpan(t)}\nสุทธิ ${money(t.net)} บาท\nก่อนลด ${money(t.goods)} / ส่วนลด ${money(t.discount)}${late0(t) ? '\nในระบบเริ่มมียอด ' + dm(t.start) : ''}\n`;
+}
 function monthText(t) { // ยอดสะสมต้นเดือนถึงเมื่อวาน ถ้าได้ไม่ครบต้องบอกตรงๆ
   if (!t) return ''; if (t.error) return '\n\nยอดสะสมเดือนนี้: ยังนับไม่ครบ\n';
   return `\n\nยอดสะสม ${spanText(t)}\nสุทธิ ${money(t.net)} บาท\nก่อนลด ${money(t.goods)} / ส่วนลด ${money(t.discount)}${t.empty.length ? '\nไม่มียอดขายวันที่ ' + t.empty.join(', ') : ''}\n${indexText(t.index)}`;
 }
 function message(s, now, late) {
-  return `ยอดขาย${thai(s.date)}${late ? ' (ส่งย้อนหลัง)' : ''}\nสุทธิ ${money(s.net)} บาท\nก่อนลด ${money(s.goods)} / ส่วนลด ${money(s.discount)}${monthText(s.month)}\nดึงข้อมูลเมื่อ ${p2(now.getDate())}/${p2(now.getMonth() + 1)}/${now.getFullYear() + 543} ${p2(now.getHours())}:${p2(now.getMinutes())} น.`;
+  return `ยอดขาย${thai(s.date)}${late ? ' (ส่งย้อนหลัง)' : ''}\nสุทธิ ${money(s.net)} บาท\nก่อนลด ${money(s.goods)} / ส่วนลด ${money(s.discount)}${monthText(s.month)}${s.month ? yearText(s.year) : ''}\nดึงข้อมูลเมื่อ ${p2(now.getDate())}/${p2(now.getMonth() + 1)}/${now.getFullYear() + 543} ${p2(now.getHours())}:${p2(now.getMinutes())} น.`;
 }
 
 // Each day owns an immutable recipient and retry key until reviewed.
@@ -134,4 +140,4 @@ class Auto {
   }
   prune(now) { const old = addDays(key(now), -40); for (const k of Object.keys(this.s.days)) if (k < old && (this.peek(k).skip || (this.peek(k).done && this.peek(k).done !== 'nosale'))) delete this.s.days[k]; }
 }
-module.exports = { signed, Auto, key, addDays, thai, hm, money, spanText, idOk, message, cleanConfig, checkConfig, recipients };
+module.exports = { signed, yearSpan, yearNote: (t) => late0(t) ? ' • เริ่มมียอด ' + dm(t.start) : '', Auto, key, addDays, thai, hm, money, spanText, idOk, message, cleanConfig, checkConfig, recipients };

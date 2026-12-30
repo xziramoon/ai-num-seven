@@ -54,4 +54,4 @@ summary{cursor:pointer;font-weight:700;color:#b3201c;padding:6px 0}
 #status i{width:12px;height:12px;border-radius:50%;background:#967c78;flex:none}#status span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #status.on{background:#e6f4ea;color:#1d6b38}#status.on i{background:#2e9e55}#status.work{background:#fff4d6}#status.work i{background:#e0a100;animation:pulse 1s infinite}
 #status.pause{background:#e8f1fb;color:#1f4f82}#status.pause i{background:#3b82c4}#status.bad{background:#fde8e5;color:#b3201c}#status.bad i{background:#b3201c}@keyframes pulse{50%{opacity:.25}}
-#monthrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 0;font-weight:600}#index{margin:2px 0 12px;min-height:8px;font-weight:600;color:#1f4f82}#recount{min-height:30px;padding:2px 12px;font-size:14px;flex:none}
+#monthrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 0;font-weight:600}#index{margin:2px 0 0;font-weight:600;color:#1f4f82}#year{margin:2px 0 12px;min-height:8px;font-weight:600}#recount{min-height:30px;padding:2px 12px;font-size:14px;flex:none}

@@ -1,7 +1,7 @@
 'use strict';
 const { app, BrowserWindow, Tray, Menu, ipcMain, powerMonitor, safeStorage, clipboard, shell, nativeImage, Notification, screen } = require('electron');
 const path = require('path'), fs = require('fs'), crypto = require('crypto');
-const { Auto, key, addDays, thai, hm, money, message, spanText, signed, cleanConfig, checkConfig, recipients } = require('./auto');
+const { Auto, key, addDays, thai, hm, money, message, spanText, signed, yearSpan, yearNote, cleanConfig, checkConfig, recipients } = require('./auto');
 const month = require('./month'), line = require('./line'), store = require('./store'), { pull } = require('./puller'), { createUpdater } = require('./updater'), { eng } = require('./eng');
 const NAME = 'ไอ้หนุ่มเซเว่น', TICK_MS = 10000, FAKE = !app.isPackaged && process.env.SEVEN_FAKE; // FAKE ใช้ตอนทดสอบเท่านั้น
 if (FAKE) app.setPath('userData', fs.mkdtempSync(path.join(app.getPath('temp'), 'seven-fake-')));
@@ -68,6 +68,7 @@ function state() {
     last:last && {dayText:thai(last.date),netText:money(last.net),goodsText:money(last.goods),discountText:money(last.discount),
       monthText:!last.month ? '' : last.month.error ? 'ยอดสะสม: '+last.month.error : 'สะสม '+spanText(last.month)+'  '+money(last.month.net)+' บาท'+(last.month.via ? last.month.via === 'csv' ? ' · จาก CSV' : ' · อ่านจากภาพ' : ''),
       indexText:!last.month?.index ? '' : last.month.index.error ? 'ดัชนี: '+last.month.index.error : 'ดัชนีส่วนต่าง '+signed(last.month.index.pct)+'%  เทียบ '+spanText(last.month.index.base)+' '+money(last.month.index.base.net),
+      yearText:!last.year ? '' : last.year.error ? 'ยอดทั้งปี: '+last.year.error : 'ทั้งปี '+yearSpan(last.year)+'  '+money(last.year.net)+' บาท'+yearNote(last.year),
       available:last.date === yesterday() && !storageFault},
     pos:(c => c ? {on:true, db:c.db, line:c.line, bad:c.bad || ''} : {on:false, db:'', line:'', bad:''})(posCfg()),
     plan:plan.why || 'กำลังจะทำงาน', range:hm(c.from)+'–'+hm(c.to) };
@@ -145,7 +146,23 @@ async function doMonth(day) {
     if (bad) { log('ยอดสะสมไม่ได้: ' + bad + (r.image ? ' ภาพ: ' + path.basename(r.image) : '')); last.month = { error: bad }; return r.kind === 'user' ? r : null; }
     keep();
   }
-  last.month = month.total(days, day) || { error: 'ยังนับไม่ครบ' }; if (!last.month.error && from !== day) last.month.via = via; log(last.month.error ? 'ยอดสะสม: ' + last.month.error : 'ยอดสะสมครบ'); return last.month.error ? null : doIndex(day);
+  last.month = month.total(days, day) || { error: 'ยังนับไม่ครบ' }; if (!last.month.error && from !== day) last.month.via = via; log(last.month.error ? 'ยอดสะสม: ' + last.month.error : 'ยอดสะสมครบ'); if (last.month.error) return null; return await doIndex(day) || doYear(day);
+}
+// ยอดทั้งปี: เดือนก่อนๆ ดึงทีเดียวทั้งก้อน ถ้าไม่ได้แบ่งทีละ 3 เดือน ไม่สำเร็จก็ส่งยอดอื่นตามปกติ
+async function doYear(day) {
+  const g = month.past(day); delete last.year; if (!g) return null; const days = month.load(store.read(file('year.json')));
+  if (month.lacks(days, g)) {
+    let err = '';
+    for (const [i, c] of [g, ...month.parts(g)].entries()) {
+      if (i && !month.lacks(days, c)) continue;
+      const say = (m) => refresh('work', `ยอดทั้งปี ${yearSpan(c)}: ${m}`); log(`ยอดทั้งปี ${c.from} ถึง ${c.to} จาก CSV`); say('กำลังดึง');
+      const r = FAKE ? { ok: true, from: c.from, to: c.to, rows: [{ date: c.from, net: 5000, goods: 5000, discount: 0 }] } : await posPull({ day: c.to, from: c.from, csv: true, out: results(), onStage: (m) => { log(m); say(m); } });
+      if (r.ok) { month.absorb(days, r, ''); store.write(file('year.json'), { days }); err = ''; if (!i) break; continue; }
+      err = r.msg; log('ยอดทั้งปีไม่ได้: ' + r.msg + (r.image ? ' ภาพ: ' + path.basename(r.image) : '')); if (r.kind === 'user') { last.year = { error: r.msg }; return r; } if (i || r.kind === 'notready' || r.kind === 'login') break;
+    }
+    if (err) { last.year = { error: 'ดึงไม่สำเร็จ จะลองใหม่รอบหน้า' }; return null; }
+  }
+  last.year = month.year(days, last.month) || { error: 'ยังนับไม่ครบ' }; return null;
 }
 // ยอดกันยา 2569 เป็นฐาน ดึงครั้งเดียวแล้วจำไว้ ไม่ได้ก็ส่งยอดตามปกติ แล้วลองใหม่รอบหน้า
 async function doIndex(day) {
@@ -200,7 +217,7 @@ function ipc() {
   }));
   on('recount', () => exclusive(async () => { // ล้างสมุดเดือนนี้แล้วนับใหม่ ใช้เมื่อมีคนแก้บิลย้อนหลัง
     try {
-      const day = yesterday(), days = month.load(store.read(file('month.json'))); month.clear(days, day); store.write(file('month.json'), { days }); fs.rmSync(file('base.json'), { force: true });
+      const day = yesterday(), days = month.load(store.read(file('month.json'))); month.clear(days, day); store.write(file('month.json'), { days }); for (const f of ['base.json', 'year.json']) fs.rmSync(file(f), { force: true });
       const r = await doPull(day); if (!r.ok) { refresh('sad', r.msg); return {}; }
       const stop = await doMonth(day); refresh(stop || last.month.error ? 'sad' : 'happy', stop ? stop.msg : last.month.error ? 'นับยอดสะสมไม่ได้ ' + last.month.error : 'นับยอดสะสมใหม่แล้ว ยังไม่ได้ส่ง'); return {};
     } finally { show(); }

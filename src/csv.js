@@ -13,9 +13,10 @@ function parse(buf, from, to) {
   const at = lines.findIndex((l) => { const c = cells(l); return HEAD.every((h, i) => c[i] === h); }); if (at < 0) bad('หัวตารางไม่เหมือนเดิม');
   const span = (lines.slice(0, at).find((l) => (l.match(/\d{1,2}\/\d{1,2}\/\d{4}/g) || []).length === 2) || '').match(/\d{1,2}\/\d{1,2}\/\d{4}/g) || [];
   if (date(span[0] || '') !== from || date(span[1] || '') !== to) bad('วันที่ในไฟล์ไม่ตรง');
+  const top = new Set(lines.slice(0, at + 1).filter((l) => l.trim())); // รายงานหลายหน้าอาจพิมพ์หัวซ้ำ ข้ามได้ เพราะยอดรวมตรวจอีกชั้น
   const rows = []; let total = null;
   for (const l of lines.slice(at + 1)) {
-    if (!l.trim()) continue; const c = cells(l), n = () => c.slice(1, 10).map(satang); if (total) bad('มีข้อมูลต่อท้ายยอดรวม'); if (c.length < 10) bad('แถวไม่ครบ');
+    if (!l.trim() || top.has(l)) continue; const c = cells(l), n = () => c.slice(1, 10).map(satang); if (total) bad('มีข้อมูลต่อท้ายยอดรวม'); if (c.length < 10) bad('แถวไม่ครบ');
     if (/^Grand Total/i.test(c[0])) { total = n(); continue; }
     const d = date(c[0]); if (!d || d < from || d > to || (rows.length && d <= rows[rows.length - 1].d)) bad('วันที่ในตารางผิด "' + c[0] + '"');
     const v = n(); if (v[0] - v[1] !== v[2]) bad('ตัวเลขวันที่ ' + c[0] + ' ไม่ลงตัว'); rows.push({ d, v });
