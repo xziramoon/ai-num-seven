@@ -780,20 +780,21 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
     }
     // ---------- เซฟรายงานเป็น CSV: รอจอนิ่ง กด CSV Export ใส่ชื่อไฟล์ แล้วตรวจว่าไฟล์ครบและวันที่ตรง ----------
     void Export(Rectangle w, DateTime from, DateTime want) {
-      string why = "รายงานไม่ขึ้น"; bool seen = false;
-      for (int turn = 1, t = 0; turn <= 3; turn++) {
+      string why = "รายงานไม่ขึ้น"; bool seen = false, far = (want - from).TotalDays > 62; if (far) { LoadMs *= 2; SaveMs *= 3; } // รายงานหลายเดือนโหลดนาน รอนานกว่าและลองเซฟหลายรอบกว่า
+      for (int turn = 1, t = 0; turn <= (far ? 10 : 3); turn++) {
         if (!Settle(ref t)) break; seen = true; log("กด CSV Export"); u.Watch();
         try { put = u.Pos(); u.Typed(true); Press(Locate("CSV Export", null, null, new Point(w.X + 1023, w.Y + 102), 4000, "ปุ่ม CSV Export"), "CSV Export", null, "ปุ่ม CSV Export", true); }
         catch (Nudge e) { watch = false; Pause(e.Used); turn--; continue; }
         why = SaveFile(Csv + "-" + turn + ".csv", from, want); if (why == null) { Close(w); return; }
-        if (why[0] != '~') break; why = why.Substring(1); log(why + " รอแล้วเซฟใหม่"); u.Sleep(4000); // รายงานอาจยังโหลดไม่จบ
+        if (why[0] != '~') break; why = why.Substring(1); log(why + " รอแล้วเซฟใหม่"); for (int i = 0; i < (far ? 30 : 8); i++) { if (u.Esc()) throw new UserStop("กด Esc หยุดแล้ว"); u.Sleep(500); } // รายงานอาจยังโหลดไม่จบ
       }
       if (LastShot == null) LastShot = u.Screenshot(); if (seen) { u.Dismiss(); u.Sleep(500); Close(w); } throw new StopException(why);
     }
     // จอรายงานมีตัวหนังสือแล้ว และเหมือนเดิม 2 ครั้งติดกัน
     bool Settle(ref int t) {
-      long last = -1;
+      long last = -1; int from = t;
       for (; t < LoadMs; t += 1500) {
+        if (t > from && (t - from) % 30000 == 0) log("ยังรอรายงานอยู่"); // บอกแอปว่ายังไม่ค้าง
         Wait(1500); if (!u.InFront()) { if (!front) { u.Typed(true); Pause(true); try { u.Reset(); } catch (NotReady) { } front = true; } else front = false; t -= 1500; last = -1; continue; } front = true;
         long sum = 0; int ink = 0; using (Bitmap b = u.Grab()) for (int y = 135; y < b.Height - 70; y += 1) for (int x = 40; x < b.Width - 40; x += 3) { Color c = b.GetPixel(x, y); int v = c.R + c.G + c.B; if (c.A > 0 && v < 300) { ink++; sum = unchecked(sum * 31 + x * 7919L + y); } }
         if (ink > 150 && sum == last) return true; last = sum;

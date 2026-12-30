@@ -5,7 +5,7 @@ class Fake : Ui {
   // หน้าต่างบันทึกจำลอง: mode 0 ปกติ 1 ไม่ขึ้นหน้าต่าง 2 หน้าต่างแปลก 3 ไฟล์แรกยังไม่ครบ 4 กดบันทึกแล้วไม่มีไฟล์ 5 มีข้อความขึ้นหลังเซฟ
   public int mode, saves, exports, dismissed; bool dlg, extra; public string body;
   public override void Watch() { dlg = extra = false; } public override bool SaveReady() { return dlg && mode != 2; } public override bool SaveOther() { return dlg || extra; } public override void Dismiss() { dismissed++; dlg = extra = false; }
-  public override bool SaveAs(string f) { saves++; dlg = false; extra = mode == 5; if (mode != 4) System.IO.File.WriteAllText(f, mode == 3 && saves == 1 ? body.Replace("Grand Total", "") : body); return true; }
+  public override bool SaveAs(string f) { saves++; dlg = false; extra = mode == 5; if (mode != 4) System.IO.File.WriteAllText(f, (mode == 3 && saves == 1 || mode == 6 && saves < 7) ? body.Replace("Grand Total", "") : body); return true; }
   public override Bitmap Screenshot() { return new Bitmap(1366, 768); }
   // หน้าล็อกอินจำลอง: logs = none/login/ok/list/warn/main
   public string at = "main", pass, title = "DB_2 : Sea And Hill POS Version", said; public bool wrong, noBackup; public int row, launches, logins, answers; int gridClicks;
@@ -69,6 +69,8 @@ class T {
     };
     { Fake f = new Fake { from = new DateTime(2026, 12, 29), to = new DateTime(2026, 12, 29), rep = new Bitmap(good), body = "x\r\n : 1/9/2569  : 30/9/2569 \r\nGrand Total : ,1" }; Bot b = new Bot(f, s => { }); b.LoadMs = 9000; b.Csv = System.IO.Path.Combine(dir, "base"); string r = "OK"; try { b.Run(new DateTime(2026, 9, 1), new DateTime(2026, 9, 30)); } catch (Exception e) { r = e.Message; }
       bool ok = r == "OK" && f.from == new DateTime(2026, 9, 1) && f.to == new DateTime(2026, 9, 30); if (!ok) bad++; Console.WriteLine((ok ? "ok  " : "FAIL ") + "CSV ย้อนไปกันยา | " + r); }
+    { Fake f = new Fake { from = new DateTime(2026, 12, 30), to = new DateTime(2026, 12, 30), rep = new Bitmap(good), mode = 6, body = "x\r\n : 1/1/2569  : 30/11/2569 \r\nGrand Total : ,1" }; Bot b = new Bot(f, s => { }); b.LoadMs = 90000; b.Csv = System.IO.Path.Combine(dir, "year"); string r = "OK"; try { b.Run(new DateTime(2026, 1, 1), new DateTime(2026, 11, 30)); } catch (Exception e) { r = e.Message; }
+      bool ok = r == "OK" && f.saves == 7; if (!ok) bad++; Console.WriteLine((ok ? "ok  " : "FAIL ") + "CSV ทั้งปี โหลดช้า | " + r + " saves " + f.saves); }
     csv("ปกติ", f => { }, (r, f) => r == "OK" && f.exports == 1 && f.opens == 1);
     csv("ไม่ขึ้นหน้าต่าง", f => f.mode = 1, (r, f) => r.StartsWith("StopException") && r.EndsWith("+ภาพ") && f.exports == 1 && f.opens == 1);
     csv("หน้าต่างแปลก", f => f.mode = 2, (r, f) => r.Contains("ไม่รู้จัก") && f.saves == 0 && f.dismissed > 0);
