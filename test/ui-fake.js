@@ -38,7 +38,7 @@ app.whenReady().then(async()=>{
   await wait("$('friendBox').open && document.querySelector('#qr path')");
   await run("$('friendOk').click(); $('pull').click()");
   await wait("!$('send').disabled && $('net').textContent.includes('12,345')");
-  assert(await run("$('north').textContent.includes('ร้านเหนือ 17,655.00')"));
+  assert(await run("$('north').textContent.includes('วงเวียน − เหนือ -17,655.00')"));
   assert(await run("$('month').textContent.includes('สะสม') && $('index').textContent.includes('ดัชนีส่วนต่าง') && (new Date(Date.now()-864e5).getMonth()===0 || $('year').textContent.includes('บาท'))"));
   if (process.env.SHOT) { await new Promise(r=>setTimeout(r,1500)); require('fs').writeFileSync(process.env.SHOT+'3.png',(await win.webContents.capturePage()).toPNG()); console.log(await run("api.preview().then(x=>x&&x.text)")); }
   await wait("state.history.length===1 && !state.busy && $('conn').className==='ok'");

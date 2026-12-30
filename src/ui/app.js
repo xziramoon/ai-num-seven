@@ -65,7 +65,7 @@ function settings(open) {
   $('posPass').type = 'password'; $('posShow').textContent = 'ดูรหัส'; $('posThai').hidden = true;
   $('posNote').className = p.bad ? 'bad' : ''; $('posNote').textContent = p.bad ? p.bad + ' • แก้แล้วใส่รหัสใหม่' : 'รหัสเก็บแบบเข้ารหัสในเครื่องนี้ ชื่อผู้ใช้ใช้ตัวที่ Sea & Hill จำไว้';
   $('posCode').value = p.code; $('northOn').checked = !!p.north; $('northCode').value = p.north; $('northPass').value = ''; $('northPass').placeholder = p.northOwn ? 'บันทึกไว้แล้ว' : 'ว่าง = เหมือนวงเวียน';
-  $('northNote').className = p.northBad ? 'bad' : ''; $('northNote').textContent = p.northBad ? p.northBad + ' • แก้แล้วใส่รหัสใหม่' : 'แอปเปิด Sea & Hill อีกหน้าต่างแยก ไม่แตะหน้าต่างที่ใช้ขายอยู่';
+  $('northNote').className = p.northBad ? 'bad' : ''; $('northNote').textContent = p.northBad ? p.northBad + ' • แก้แล้วใส่รหัสใหม่' : 'ทำวงเวียนเสร็จแล้วปิด เข้าร้านเหนือ จากนั้นเปิดวงเวียนกลับมาให้';
   $('posOn').onchange();
   $('from').value = clock(c.from);
   $('to').value = clock(c.to);

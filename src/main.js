@@ -72,7 +72,7 @@ function state() {
       monthText:!last.month ? '' : last.month.error ? 'ยอดสะสม: '+last.month.error : 'สะสม '+spanText(last.month)+'  '+money(last.month.net)+' บาท'+(last.month.via ? last.month.via === 'csv' ? ' · จาก CSV' : ' · อ่านจากภาพ' : ''),
       indexText:!last.month?.index ? '' : last.month.index.error ? 'ดัชนี: '+last.month.index.error : 'ดัชนีส่วนต่าง '+signed(last.month.index.pct)+'%  เทียบ '+spanText(last.month.index.base)+' '+money(last.month.index.base.net),
       yearText:!last.year ? '' : last.year.error ? 'ยอดทั้งปี: '+last.year.error : 'ทั้งปี '+yearSpan(last.year)+'  '+money(last.year.net)+' บาท'+yearNote(last.year),
-      northText:!last.north ? '' : last.north.error ? 'ร้านเหนือ: '+last.north.error : 'ร้านเหนือ '+money(last.north.day.net)+(last.north.month ? '  สะสม '+money(last.north.month.net) : '')+' บาท',
+      northText:!last.north ? '' : last.north.error ? 'ร้านเหนือ: '+last.north.error : 'วงเวียน − เหนือ '+signed(last.north.day.net)+(last.north.month ? '  สะสม '+signed(last.north.month.net) : '')+' บาท',
       available:last.date === yesterday() && !storageFault},
     pos:(c => c ? {on:true, db:c.db, line:c.line, code:c.code || '', north:c.north || '', northOwn:fs.existsSync(file('north-pass.bin')), bad:c.bad || '', northBad:c.northBad || ''} : {on:false, db:'', line:'', code:'', north:'', bad:'', northBad:''})(posCfg()),
     plan:plan.why || 'กำลังจะทำงาน', range:hm(c.from)+'–'+hm(c.to) };
@@ -179,7 +179,7 @@ async function doIndex(day) {
   }
   last.month.index = month.index(base, last.month); return null;
 }
-// ร้านเหนือ: ล็อกอินคนละรหัสร้านในหน้าต่างแยก ไม่ได้ก็ยังส่งยอดวงเวียน
+// ร้านเหนือ: ทำหลังวงเวียนเสร็จทั้งหมด ล็อกอินคนละรหัสร้าน ไม่ได้ก็ยังส่งยอดวงเวียน
 const doAll = async (day) => await doMonth(day) || doNorth(day);
 const northOpen = () => fs.existsSync(file('north-open.json')); // หน้าล็อกอินอาจค้างเป็นรหัสร้านเหนือ
 function setHome(ok) { if (ok) { fs.rmSync(file('north-open.json'), { force: true }); log('หน้าล็อกอินกลับเป็นวงเวียนแล้ว'); } else store.write(file('north-open.json'), { at: new Date().toISOString() }); }

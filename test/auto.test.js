@@ -120,9 +120,9 @@ let n = 0; const T = async (name, f) => { await f(); n++; console.log('ok  ' + n
   });
   await T('ร้านเหนือหักวงเวียน', () => {
     const M = require('../src/month'), D3 = '2026-12-29', t = { from: '2026-12-01', to: D3, net: 1000.5, goods: 1000.5, discount: 0, empty: [] }, r = { net: 5000.75, rows: [{ date: '2026-12-01', net: 4700.75 }, { date: D3, net: 300 }] };
-    const n = M.north(r, D3, 100.1, t); assert.deepEqual([n.day.net, n.month.net, n.month.to], [199.9, 4000.25, D3]); assert.equal(M.north({ net: 0, rows: [] }, D3, 50, { error: 'x' }).day.net, -50);
+    const n = M.north(r, D3, 100.1, t); assert.deepEqual([n.day.net, n.month.net, n.month.to], [-199.9, -4000.25, D3]); assert.equal(M.north({ net: 0, rows: [] }, D3, 50, { error: 'x' }).day.net, 50);
     const s = { date: D3, net: 100.1, goods: 100.1, discount: 0, month: t, north: n }, m = message(s, new Date(2026, 11, 30, 8, 0), false);
-    assert.match(m, /^ร้านวงเวียน\nยอดขายวัน/); assert.match(m, /\n\nร้านเหนือ \(หักยอดวงเวียนแล้ว\)\nวันที่ 29 ธ\.ค\. สุทธิ 199\.90 บาท\n\(เหนือ 300\.00 − วงเวียน 100\.10\)\nสะสม 1–29 ธ\.ค\. 2569 สุทธิ 4,000\.25 บาท\n.*\n\nดึงข้อมูล/);
+    assert.match(m, /^ร้านวงเวียน\nยอดขายวัน/); assert.match(m, /\n\nวงเวียน − ร้านเหนือ \(ยอดสุทธิ\)\nวันที่ 29 ธ\.ค\.\nวงเวียน 100\.10\nร้านเหนือ 300\.00\nส่วนต่าง -199\.90 บาท\n\nสะสม 1–29 ธ\.ค\. 2569\n.*\n.*\nส่วนต่าง -4,000\.25 บาท\n\nดึงข้อมูล/);
     assert.match(message({ ...s, north: { error: 'x' } }, new Date(), false), /ร้านเหนือ: ยังดึงยอดไม่ได้\n\nดึง/); assert(!message({ ...s, north: undefined }, new Date(), false).includes('ร้าน'));
   });
   await T('ไฟล์ CSV', async () => {

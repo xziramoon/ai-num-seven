@@ -561,6 +561,7 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
     }
     [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr h, int id);
     public bool AsksExit() { return GetDlgItem(H, 6) != IntPtr.Zero && (Text.Contains("ออก") || Text.Contains("ปิด") || Text.IndexOf("exit", StringComparison.OrdinalIgnoreCase) >= 0); }
+    public bool HasWork() { foreach (string w in new[] { "บิล", "ค้าง", "บันทึก", "ยังไม่", "save" }) if (Text.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0) return true; return false; }
     public void Yes() { PostMessage(H, 0x0111, new IntPtr(6), IntPtr.Zero); }
     public static void CloseWindow(IntPtr h) { PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); }
     public void Ok() { PostMessage(H, 0x0010, IntPtr.Zero, IntPtr.Zero); } // กล่องที่มีแต่ OK
@@ -636,7 +637,8 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
     public virtual bool BoxClear(string under) { return false; }
     public virtual string Value(string under) { return ""; }
     public virtual void Fresh() { }
-    public virtual void Quit() { }
+    public virtual bool Quit(bool ours) { return true; }
+    public virtual bool Working() { return false; }
     public virtual void PassKey(char c) { }
     public virtual int PassLen() { return 0; }
     public virtual bool Updating() { return false; }
@@ -666,14 +668,21 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
     public virtual string Title() { try { return root.Current.Name; } catch (ElementNotAvailableException) { return ""; } }
     AutomationElement Field(string under) { AutomationElement s = Scope(under); return s == null ? null : s.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit)); }
     public virtual string Value(string under) { try { AutomationElement e = Field(under); object v; return e == null ? "" : e.TryGetCurrentPattern(ValuePattern.Pattern, out v) ? ((ValuePattern)v).Current.Value : e.Current.Name; } catch (ElementNotAvailableException) { return ""; } }
-    // ปิดเฉพาะโปรแกรมที่แอปเปิดเอง ถ้าปิดดีๆ ไม่ไปจึงสั่งจบ
-    public virtual void Quit() {
-      if (pid == 0 || skip.Contains(pid)) return; System.Diagnostics.Process p; try { p = System.Diagnostics.Process.GetProcessById(pid); } catch (ArgumentException) { return; }
+    // มีแท็บงานอื่นเปิดค้าง (นอกจาก Home และรายงาน) หรือมีหน้าต่างย่อยขวางอยู่ = มีคนทำงานค้างไว้
+    public virtual bool Working() {
+      try { if (!Enabled()) return true; Rectangle w = Main(); foreach (AutomationElement e in root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem))) { System.Windows.Rect r = e.Current.BoundingRectangle; string n = (e.Current.Name ?? "").Trim(); if (!r.IsEmpty && r.Y >= w.Y + 60 && r.Y < w.Y + 92 && n != "" && n != "Home" && !n.StartsWith("รายงาน")) return true; } return false; } catch (ElementNotAvailableException) { return true; }
+    }
+    // ours = แอปเปิดเอง ปิดดีๆ ไม่ไปสั่งจบได้ · ไม่ใช่ = ของหน้าร้าน ปิดแบบคนกดเท่านั้น ถ้ามีคำถามเรื่องงานค้างไม่ตอบแทน คืน false
+    public virtual bool Quit(bool ours) {
+      int id = pid; if (id == 0 || skip.Contains(id)) return false; System.Diagnostics.Process p; try { p = System.Diagnostics.Process.GetProcessById(id); } catch (ArgumentException) { return true; }
       using (p) try {
-        if (p.ProcessName.ToLowerInvariant() != "seaandhillpos") return;
-        for (int i = 0; i < 24; i++) { Notice n = Notice.Of(pid); if (n != null) { if (n.AsksExit()) n.Yes(); else break; } else if (i % 6 == 0) Notice.CloseWindow(main); if (p.WaitForExit(500)) return; }
-        p.Kill(); p.WaitForExit(5000);
-      } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
+        if (p.ProcessName.ToLowerInvariant() != "seaandhillpos") return false;
+        for (int i = 0; i < 30; i++) {
+          Notice n = Notice.Of(id); if (n != null) { if (n.AsksExit() && (ours || !n.HasWork())) n.Yes(); else if (ours) break; else { n.Ok(); return false; } }
+          else if (i % 8 == 0) { Stage(); if (pid == id) Notice.CloseWindow(main); } if (p.WaitForExit(500)) return true;
+        }
+        if (!ours && Stage() == "main") return false; p.Kill(); p.WaitForExit(5000); return true;
+      } catch (InvalidOperationException) { return true; } catch (System.ComponentModel.Win32Exception) { return false; }
     }
     public virtual string User() { try { AutomationElement e = Field("รหัสผู้ใช้:"); object v; return e == null ? null : e.TryGetCurrentPattern(ValuePattern.Pattern, out v) ? ((ValuePattern)v).Current.Value : e.Current.Name; } catch (ElementNotAvailableException) { return null; } }
     IntPtr Box(string under) { try { AutomationElement e = Field(under); return e != null && e.Current.IsPassword == (under == "รหัสผ่าน:") ? new IntPtr(e.Current.NativeWindowHandle) : IntPtr.Zero; } catch (ElementNotAvailableException) { return IntPtr.Zero; } }
@@ -840,16 +849,21 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
       if (Is(under)) return; log("พิมพ์" + under.TrimEnd(':')); Press(Locate(null, "textBox", under, null, 5000, "ช่อง" + under), null, "textBox", "ช่อง" + under);
       for (int go = 0; go < 2; go++) { if (!u.BoxClear(under)) break; Wait(400); foreach (char c in Code) { u.PassKey(c); Wait(KeyMs / 2); } Wait(300); if (Is(under)) return; } throw new NotReady("พิมพ์" + under.TrimEnd(':') + "ไม่สำเร็จ");
     }
-    // ---------- ร้านเหนือ: เปิดโปรแกรมแยกอีกหน้าต่าง ดึง CSV แล้วปิด จากนั้นล็อกอินร้านนี้หนึ่งครั้งเพื่อให้หน้าล็อกอินจำรหัสร้านเดิม ----------
+    // ---------- ร้านเหนือ: ปิดร้านนี้ก่อน (มีงานค้างไม่ปิด เปิดหน้าต่างแยกแทน) ดึง CSV ร้านเหนือแล้วปิด จากนั้นเปิดร้านนี้กลับมาให้พร้อมขาย ----------
     // home(false) = หน้าล็อกอินอาจค้างเป็นร้านเหนือ · home(true) = คืนค่าแล้ว
     public void Other(DateTime from, DateTime want, string pass, string code, Action<bool> home) {
       string hp = Pass, hd = Db, hc = Code; int hl = Line; bool touched = false; StopException err = null;
       if (string.IsNullOrEmpty(hp) || string.IsNullOrEmpty(hc) || string.IsNullOrEmpty(code)) throw new StopException("ตั้งรหัสร้านไม่ครบ"); if (string.Equals(hc, code, StringComparison.OrdinalIgnoreCase)) throw new StopException("รหัสร้านเหนือซ้ำกับร้านนี้");
-      log("ร้านเหนือ: เปิดหน้าต่างแยก"); u.Fresh(); Pass = pass; Db = Code = code; Line = 0; touch = delegate { if (!touched) { touched = true; home(false); } };
-      try { Run(from, want); } catch (StopException e) { err = e; } finally { u.Quit(); }
-      if (touched && !(err is UserStop)) {
-        Pass = hp; Db = hd; Code = hc; Line = hl; touch = null; Bitmap shot = LastShot; log("คืนหน้าล็อกอินเป็นร้านนี้");
-        for (int go = 0; go < 2; go++) { u.Fresh(); try { Login(); home(true); break; } catch (StopException e) { log("คืนไม่สำเร็จ: " + e.Message); if (e is UserStop || e is BadLogin) break; } finally { u.Quit(); } }
+      string at = u.Stage(); bool stay = at != "main", closed = false; // stay = เสร็จแล้วเปิดร้านนี้ค้างไว้
+      if (at == "main") {
+        if (!IsDb()) throw new NotReady("Sea & Hill เปิดฐานข้อมูลอื่นอยู่ ไม่ใช่ " + hd);
+        if (!u.Working()) { log("ปิดวงเวียนก่อน"); closed = stay = u.Quit(false); } if (!closed) log("วงเวียนมีงานเปิดค้างอยู่ จึงไม่ปิด เปิดร้านเหนือเป็นหน้าต่างแยก");
+      }
+      log("ร้านเหนือ: เปิด Sea & Hill"); u.Fresh(); Pass = pass; Db = Code = code; Line = 0; touch = delegate { if (!touched) { touched = true; home(false); } };
+      try { Run(from, want); } catch (StopException e) { err = e; } finally { u.Quit(true); }
+      if ((touched || closed) && !(err is UserStop)) {
+        Pass = hp; Db = hd; Code = hc; Line = hl; touch = null; Bitmap shot = LastShot; log(stay ? "เปิดวงเวียนกลับมา" : "คืนหน้าล็อกอินเป็นวงเวียน"); bool done = false;
+        for (int go = 0; go < 2 && !done; go++) { u.Fresh(); try { Login(); home(true); done = true; } catch (StopException e) { log("คืนไม่สำเร็จ: " + e.Message); if (e is UserStop || e is BadLogin) break; } finally { if (!done || !stay) u.Quit(true); } }
         LastShot = shot;
       }
       if (err != null) throw err;
