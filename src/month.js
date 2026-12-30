@@ -51,4 +51,9 @@ function year(days, t) {
   for (const f of F) r[f] = (ks.reduce((s, k) => s + days[k][f], 0) + sat(t[f])) / 100;
   r.start = ks.find((k) => !days[k].empty) || t.from; return r;
 }
-module.exports = { past, lacks, parts, year, BASE, index, first, changed, next, add, absorb, total, clear, load, missing };
+// ร้านเหนือ = ยอดในระบบร้านเหนือ - ยอดร้านวงเวียน ช่วงเดียวกัน (Boss กำหนด 30 ธ.ค. 2569)
+function north(r, day, net, t) {
+  const less = (a, b) => ({ north: a, minus: b, net: (sat(a) - sat(b)) / 100 }), row = r.rows.find((x) => x.date === day);
+  return { day: less(row ? row.net : 0, net), month: t && !t.error ? { ...less(r.net, t.net), to: day } : null };
+}
+module.exports = { north, past, lacks, parts, year, BASE, index, first, changed, next, add, absorb, total, clear, load, missing };

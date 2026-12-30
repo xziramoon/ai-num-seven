@@ -559,6 +559,10 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
         Notice x = new Notice(); x.H = h; x.Title = Read(h).Trim(); EnumChildWindows(h, delegate(IntPtr c, IntPtr k) { if (Class(c) == "Static") x.Text = (x.Text + " " + Read(c)).Trim(); return true; }, IntPtr.Zero); n = x; return false;
       }, IntPtr.Zero); return n;
     }
+    [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr h, int id);
+    public bool AsksExit() { return GetDlgItem(H, 6) != IntPtr.Zero && (Text.Contains("ออก") || Text.Contains("ปิด") || Text.IndexOf("exit", StringComparison.OrdinalIgnoreCase) >= 0); }
+    public void Yes() { PostMessage(H, 0x0111, new IntPtr(6), IntPtr.Zero); }
+    public static void CloseWindow(IntPtr h) { PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); }
     public void Ok() { PostMessage(H, 0x0010, IntPtr.Zero, IntPtr.Zero); } // กล่องที่มีแต่ OK
     public void No() { PostMessage(H, 0x0111, new IntPtr(7), IntPtr.Zero); }
     // แทนข้อความในช่องแบบเดียวกับพิมพ์จริง แล้วเทียบแค่ความยาว (ช่องรหัสผ่านอ่านกลับไม่ได้)
@@ -629,7 +633,10 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
     public virtual void Launch() { }
     public virtual string Title() { return ""; }
     public virtual string User() { return null; }
-    public virtual bool PassClear() { return false; }
+    public virtual bool BoxClear(string under) { return false; }
+    public virtual string Value(string under) { return ""; }
+    public virtual void Fresh() { }
+    public virtual void Quit() { }
     public virtual void PassKey(char c) { }
     public virtual int PassLen() { return 0; }
     public virtual bool Updating() { return false; }
@@ -639,11 +646,14 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
     public virtual void Answer(Notice n, bool no) { }
 #else
     // ---------- เปิดโปรแกรมและหน้าล็อกอิน ----------
-    static List<int> Pids() { List<int> r = new List<int>(); foreach (System.Diagnostics.Process p in System.Diagnostics.Process.GetProcesses()) try { if (p.ProcessName.ToLowerInvariant() == "seaandhillpos") r.Add(p.Id); } catch (InvalidOperationException) { } finally { p.Dispose(); } return r; }
+    List<int> skip = new List<int>(); // POS ที่เปิดอยู่ก่อนแล้ว ห้ามแตะ ห้ามปิด
+    List<int> Pids() { List<int> r = All(); r.RemoveAll(skip.Contains); return r; }
+    public virtual void Fresh() { skip = All(); root = null; pid = 0; main = IntPtr.Zero; opened = false; }
+    static List<int> All() { List<int> r = new List<int>(); foreach (System.Diagnostics.Process p in System.Diagnostics.Process.GetProcesses()) try { if (p.ProcessName.ToLowerInvariant() == "seaandhillpos") r.Add(p.Id); } catch (InvalidOperationException) { } finally { p.Dispose(); } return r; }
     // main = ใช้งานได้ · login = หน้าเลือกข้อมูล · busy = เปิดอยู่แต่ยังไม่ขึ้นหน้าต่าง · none = ยังไม่เปิด
     public virtual string Stage() {
       List<int> ids = Pids(); AutomationElement login = null, app = null;
-      foreach (AutomationElement w in AutomationElement.RootElement.FindAll(TreeScope.Children, Condition.TrueCondition)) try { string n = w.Current.Name; if (n.Contains("Sea And Hill POS")) app = w; else if (n == "เลือกข้อมูล" && ids.Contains(w.Current.ProcessId)) login = w; } catch (ElementNotAvailableException) { }
+      foreach (AutomationElement w in AutomationElement.RootElement.FindAll(TreeScope.Children, Condition.TrueCondition)) try { string n = w.Current.Name; if (n.Contains("Sea And Hill POS") && !skip.Contains(w.Current.ProcessId)) app = w; else if (n == "เลือกข้อมูล" && ids.Contains(w.Current.ProcessId)) login = w; } catch (ElementNotAvailableException) { }
       try { if (app != null || login != null) { root = app ?? login; pid = root.Current.ProcessId; main = new IntPtr(root.Current.NativeWindowHandle); return app != null ? "main" : "login"; } } catch (ElementNotAvailableException) { return "busy"; }
       if (ids.Count == 0) return "none"; pid = ids[0]; return "busy";
     }
@@ -655,9 +665,19 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
     }
     public virtual string Title() { try { return root.Current.Name; } catch (ElementNotAvailableException) { return ""; } }
     AutomationElement Field(string under) { AutomationElement s = Scope(under); return s == null ? null : s.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit)); }
+    public virtual string Value(string under) { try { AutomationElement e = Field(under); object v; return e == null ? "" : e.TryGetCurrentPattern(ValuePattern.Pattern, out v) ? ((ValuePattern)v).Current.Value : e.Current.Name; } catch (ElementNotAvailableException) { return ""; } }
+    // ปิดเฉพาะโปรแกรมที่แอปเปิดเอง ถ้าปิดดีๆ ไม่ไปจึงสั่งจบ
+    public virtual void Quit() {
+      if (pid == 0 || skip.Contains(pid)) return; System.Diagnostics.Process p; try { p = System.Diagnostics.Process.GetProcessById(pid); } catch (ArgumentException) { return; }
+      using (p) try {
+        if (p.ProcessName.ToLowerInvariant() != "seaandhillpos") return;
+        for (int i = 0; i < 24; i++) { Notice n = Notice.Of(pid); if (n != null) { if (n.AsksExit()) n.Yes(); else break; } else if (i % 6 == 0) Notice.CloseWindow(main); if (p.WaitForExit(500)) return; }
+        p.Kill(); p.WaitForExit(5000);
+      } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
+    }
     public virtual string User() { try { AutomationElement e = Field("รหัสผู้ใช้:"); object v; return e == null ? null : e.TryGetCurrentPattern(ValuePattern.Pattern, out v) ? ((ValuePattern)v).Current.Value : e.Current.Name; } catch (ElementNotAvailableException) { return null; } }
-    IntPtr PassBox() { try { AutomationElement e = Field("รหัสผ่าน:"); return e != null && e.Current.IsPassword ? new IntPtr(e.Current.NativeWindowHandle) : IntPtr.Zero; } catch (ElementNotAvailableException) { return IntPtr.Zero; } }
-    IntPtr passBox; public virtual bool PassClear() { passBox = PassBox(); if (passBox == IntPtr.Zero) return false; Notice.English(passBox); return Notice.Put(passBox, ""); }
+    IntPtr Box(string under) { try { AutomationElement e = Field(under); return e != null && e.Current.IsPassword == (under == "รหัสผ่าน:") ? new IntPtr(e.Current.NativeWindowHandle) : IntPtr.Zero; } catch (ElementNotAvailableException) { return IntPtr.Zero; } }
+    IntPtr passBox; public virtual bool BoxClear(string under) { passBox = Box(under); if (passBox == IntPtr.Zero) return false; Notice.English(passBox); return Notice.Put(passBox, ""); }
     public virtual void PassKey(char c) { Notice.Key(passBox, c); }
     public virtual int PassLen() { return Notice.Len(passBox); }
     public virtual void FrontLogin() { if (GetForegroundWindow() == main) return; SetForegroundWindow(main); Thread.Sleep(400); if (GetForegroundWindow() == main) return; ShowWindow(main, 6); Thread.Sleep(300); ShowWindow(main, 9); Thread.Sleep(600); }
@@ -673,7 +693,7 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
     }
     public virtual void Open() {
       AutomationElement hit = null; int n = 0;
-      foreach (AutomationElement w in AutomationElement.RootElement.FindAll(TreeScope.Children, Condition.TrueCondition)) try { if (w.Current.Name.Contains("Sea And Hill POS")) { hit = w; n++; } } catch (ElementNotAvailableException) { }
+      foreach (AutomationElement w in AutomationElement.RootElement.FindAll(TreeScope.Children, Condition.TrueCondition)) try { if (w.Current.Name.Contains("Sea And Hill POS") && !skip.Contains(w.Current.ProcessId)) { hit = w; n++; } } catch (ElementNotAvailableException) { }
       if (hit == null) throw new NotReady("ไม่เจอ Sea & Hill ให้เปิดโปรแกรมและล็อกอินไว้ก่อน"); if (n > 1) throw new StopException("เปิด Sea & Hill ไว้ " + n + " หน้าต่าง ให้เหลือหน้าต่างเดียว");
       root = hit; pid = hit.Current.ProcessId; main = new IntPtr(hit.Current.NativeWindowHandle); if (!Enabled()) throw new NotReady("ใน Sea & Hill มีหน้าต่างอื่นเปิดค้างอยู่ ให้ปิดก่อน"); Front();
     }
@@ -700,7 +720,8 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
   // ---------- ขั้นตอนตามที่ Boss บันทึกไว้ ----------
   public class Bot {
     const string Report = "4.14.2.รายงานสรุปยอดขายสินค้า-สรุปตามวันที่";
-    Ui u; Action<string> log; Point put; bool watch, front = true; public int LoadMs = 90000, StillMs = 3000, UsedMs = 20000, PauseMaxMs = 900000; public Bitmap LastShot; public string Csv, CsvFile; public int SaveMs = 12000; public string Pass, Db; public int Line = 1, KeyMs = 250, LoginMs = 180000;
+    Ui u; Action<string> log; Point put; bool watch, front = true; public int LoadMs = 90000, StillMs = 3000, UsedMs = 20000, PauseMaxMs = 900000; public Bitmap LastShot; public string Csv, CsvFile; public int SaveMs = 12000; public string Pass, Db, Code; Action touch; // Code = รหัสผู้ให้บริการและกลุ่มข้อมูล (ว่าง = ใช้ที่โปรแกรมจำไว้) Line 0 = เข้าเองหลังล็อกอิน
+    public int Line = 1, KeyMs = 250, LoginMs = 180000;
     public Bot(Ui ui, Action<string> logger) { u = ui; log = logger; }
     void Check() {
       if (u.Esc()) throw new UserStop("กด Esc หยุดแล้ว"); if (!watch) return;
@@ -814,6 +835,25 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
       LastShot = u.Screenshot(); return "กดบันทึกแล้วไม่เจอไฟล์ CSV";
     }
     static string Text(string path) { try { if (!File.Exists(path)) return null; using (FileStream f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (StreamReader r = new StreamReader(f, Encoding.GetEncoding(28591))) { string s = r.ReadToEnd(); return s == "" ? null : s; } } catch (IOException) { return null; } catch (UnauthorizedAccessException) { return null; } }
+    bool Is(string under) { return string.Equals((u.Value(under) ?? "").Trim(), Code, StringComparison.OrdinalIgnoreCase); }
+    void Fill(string under) { // ช่องรหัสร้าน: ตรงอยู่แล้วไม่แตะ ไม่ตรงพิมพ์ใหม่ช้าๆ แล้วอ่านกลับมาเทียบ
+      if (Is(under)) return; log("พิมพ์" + under.TrimEnd(':')); Press(Locate(null, "textBox", under, null, 5000, "ช่อง" + under), null, "textBox", "ช่อง" + under);
+      for (int go = 0; go < 2; go++) { if (!u.BoxClear(under)) break; Wait(400); foreach (char c in Code) { u.PassKey(c); Wait(KeyMs / 2); } Wait(300); if (Is(under)) return; } throw new NotReady("พิมพ์" + under.TrimEnd(':') + "ไม่สำเร็จ");
+    }
+    // ---------- ร้านเหนือ: เปิดโปรแกรมแยกอีกหน้าต่าง ดึง CSV แล้วปิด จากนั้นล็อกอินร้านนี้หนึ่งครั้งเพื่อให้หน้าล็อกอินจำรหัสร้านเดิม ----------
+    // home(false) = หน้าล็อกอินอาจค้างเป็นร้านเหนือ · home(true) = คืนค่าแล้ว
+    public void Other(DateTime from, DateTime want, string pass, string code, Action<bool> home) {
+      string hp = Pass, hd = Db, hc = Code; int hl = Line; bool touched = false; StopException err = null;
+      if (string.IsNullOrEmpty(hp) || string.IsNullOrEmpty(hc) || string.IsNullOrEmpty(code)) throw new StopException("ตั้งรหัสร้านไม่ครบ"); if (string.Equals(hc, code, StringComparison.OrdinalIgnoreCase)) throw new StopException("รหัสร้านเหนือซ้ำกับร้านนี้");
+      log("ร้านเหนือ: เปิดหน้าต่างแยก"); u.Fresh(); Pass = pass; Db = Code = code; Line = 0; touch = delegate { if (!touched) { touched = true; home(false); } };
+      try { Run(from, want); } catch (StopException e) { err = e; } finally { u.Quit(); }
+      if (touched && !(err is UserStop)) {
+        Pass = hp; Db = hd; Code = hc; Line = hl; touch = null; Bitmap shot = LastShot; log("คืนหน้าล็อกอินเป็นร้านนี้");
+        for (int go = 0; go < 2; go++) { u.Fresh(); try { Login(); home(true); break; } catch (StopException e) { log("คืนไม่สำเร็จ: " + e.Message); if (e is UserStop || e is BadLogin) break; } finally { u.Quit(); } }
+        LastShot = shot;
+      }
+      if (err != null) throw err;
+    }
     bool IsDb() { string s = u.Title(); int i = s.IndexOf(" : "); return i > 0 && string.Equals(s.Substring(0, i).Trim(), Db.Trim(), StringComparison.OrdinalIgnoreCase); }
     // ---------- เปิด Sea & Hill ล็อกอิน และเลือกฐานข้อมูล ตามที่ Boss อัดไว้ 29 ธ.ค. 2569 ----------
     void Login() {
@@ -826,7 +866,7 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
           if (!acted && at == "main") return; string m = n.Text == "" ? n.Title : n.Text; LastShot = u.Screenshot();
           if (typed && !welcome && at == "login") { u.Answer(n, false); throw new BadLogin("Sea & Hill ไม่ให้เข้า: " + m); } throw new NotReady("Sea & Hill ขึ้นข้อความ: " + m);
         }
-        if (at == "main") { if (!acted) return; quiet += 500; if (quiet < 4000 || !u.Enabled()) { u.Sleep(500); continue; } if (picked > 0 && !string.IsNullOrEmpty(Db) && !IsDb()) throw new BadLogin("บรรทัดที่ " + Line + " ไม่ใช่ฐานข้อมูล " + Db); log("เข้า Sea & Hill แล้ว"); return; }
+        if (at == "main") { if (!acted) return; quiet += 500; if (quiet < 4000 || !u.Enabled()) { u.Sleep(500); continue; } if ((picked > 0 || Code != null) && !string.IsNullOrEmpty(Db) && !IsDb()) throw new BadLogin(picked > 0 && Line > 0 ? "บรรทัดที่ " + Line + " ไม่ใช่ฐานข้อมูล " + Db : "ล็อกอินแล้วได้ฐานข้อมูลอื่น ไม่ใช่ " + Db); log("เข้า Sea & Hill แล้ว"); return; }
         acted = true; quiet = 0;
         if (u.Updating()) { if (closing == 0) { u.Sleep(1500); log("ปิดหน้าต่าง Check for Update"); } if (closing % 3000 == 0) u.CloseUpdate(closing > 0); closing += 500; u.Sleep(500); continue; }
         if (at == "none") { if (launched && t < 20000) { u.Sleep(500); continue; } if (launched) throw new NotReady("เปิด Sea & Hill แล้วปิดไปเอง"); log("เปิดโปรแกรม Sea & Hill"); u.Launch(); launched = true; u.Sleep(3000); continue; }
@@ -835,15 +875,17 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
           if (!welcome) {
             if (typed) { sincePress += 500; if (sincePress < 60000) { u.Sleep(500); continue; } throw new NotReady("กดเข้าสู่ระบบแล้วไม่มีคำตอบ อินเทอร์เน็ตอาจมีปัญหา"); }
             u.Sleep(1500); u.FrontLogin(); put = u.Pos(); u.Typed(true); string who = u.User(); if (string.IsNullOrEmpty(who) || who.Trim() == "") throw new NotReady("ช่องรหัสผู้ใช้ใน Sea & Hill ว่างอยู่ ให้ล็อกอินเองครั้งหนึ่งก่อน");
+            if (Code != null) { if (touch != null) touch(); Fill("รหัสผู้ให้บริการ:"); Fill("กลุ่มข้อมูล:"); }
             Point b = Locate(null, "_buttonLogin", null, null, 10000, "ปุ่มเข้าสู่ระบบ"), f = Locate(null, "textBox", "รหัสผ่าน:", null, 5000, "ช่องรหัสผ่าน");
             log("พิมพ์รหัสผ่านช้าๆ"); Press(f, null, "textBox", "ช่องรหัสผ่าน"); bool full = false; // พิมพ์ทีละตัว นับว่าเข้าครบทุกตัว ไม่ครบลบแล้วพิมพ์ใหม่
-            for (int go = 0; go < 2 && !full; go++) { if (!u.PassClear()) throw new NotReady("ใส่รหัสผ่านใน Sea & Hill ไม่ได้"); Wait(500); full = true; for (int i = 0; i < Pass.Length && full; i++) { u.PassKey(Pass[i]); Wait(KeyMs); full = u.PassLen() == i + 1; } }
-            if (!full) throw new NotReady("พิมพ์รหัสผ่านใน Sea & Hill ไม่ครบ"); Wait(1000); log("กดเข้าสู่ระบบ"); MoveTo(b); Wait(500); if (!u.Over(b, null, "_buttonLogin")) throw new StopException("ตำแหน่งปุ่มเข้าสู่ระบบเปลี่ยนไป จึงไม่คลิก"); Check(); u.Click(); typed = true; watch = false; u.Sleep(500); continue;
+            for (int go = 0; go < 2 && !full; go++) { if (!u.BoxClear("รหัสผ่าน:")) throw new NotReady("ใส่รหัสผ่านใน Sea & Hill ไม่ได้"); Wait(500); full = true; for (int i = 0; i < Pass.Length && full; i++) { u.PassKey(Pass[i]); Wait(KeyMs); full = u.PassLen() == i + 1; } }
+            if (!full) throw new NotReady("พิมพ์รหัสผ่านใน Sea & Hill ไม่ครบ"); Wait(1000); if (Code != null && !(Is("รหัสผู้ให้บริการ:") && Is("กลุ่มข้อมูล:"))) throw new NotReady("รหัสร้านในหน้าล็อกอินไม่ตรง จึงไม่กด"); log("กดเข้าสู่ระบบ"); MoveTo(b); Wait(500); if (!u.Over(b, null, "_buttonLogin")) throw new StopException("ตำแหน่งปุ่มเข้าสู่ระบบเปลี่ยนไป จึงไม่คลิก"); Check(); u.Click(); typed = true; watch = false; u.Sleep(500); continue;
           }
+          if (Line == 0 && picked == 0 && (sincePick += 500) < 20000) { u.Sleep(500); continue; } int line = Math.Max(1, Line);
           if (picked > 0 && (sincePick += 500) < 25000) { u.Sleep(500); continue; } if (picked >= 2) throw new NotReady("เลือกฐานข้อมูลแล้วไม่เปิด");
           u.Sleep(1500); u.FrontLogin(); put = u.Pos(); u.Typed(true); Rectangle g = u.Find(null, "_gridDatabaseList", null); if (g.Width == 0) throw new StopException("ไม่เจอตารางฐานข้อมูล");
-          double k = g.Height / 184.0; Point c = new Point(g.X + g.Width * 2 / 5, g.Y + (int)Math.Round((25 + 16.65 * (Line - 1)) * k)); if (Line < 1 || Line > 10) throw new StopException("บรรทัดฐานข้อมูลต้องเป็น 1–10");
-          log("เลือกฐานข้อมูลบรรทัดที่ " + Line); MoveTo(c); Wait(700); if (!u.Over(c, null, "_gridDatabaseList")) throw new StopException("ตารางฐานข้อมูลถูกบังอยู่ จึงไม่คลิก"); Check(); u.Click(); u.Sleep(90); u.Click(); picked++; sincePick = 0; watch = false; u.Sleep(1000);
+          double k = g.Height / 184.0; Point c = new Point(g.X + g.Width * 2 / 5, g.Y + (int)Math.Round((25 + 16.65 * (line - 1)) * k)); if (line > 10) throw new StopException("บรรทัดฐานข้อมูลต้องเป็น 1–10");
+          log("เลือกฐานข้อมูลบรรทัดที่ " + line); MoveTo(c); Wait(700); if (!u.Over(c, null, "_gridDatabaseList")) throw new StopException("ตารางฐานข้อมูลถูกบังอยู่ จึงไม่คลิก"); Check(); u.Click(); u.Sleep(90); u.Click(); picked++; sincePick = 0; watch = false; u.Sleep(1000);
         } catch (Nudge e) { watch = false; Pause(e.Used); }
       }
       LastShot = u.Screenshot(); throw new NotReady("เปิด Sea & Hill นานเกินไป จะลองใหม่");
@@ -860,13 +902,14 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
     public static int Run(string from, string day, string dir) { return Run(from, day, dir, false); }
     public static int Run(string from, string day, string dir, bool csv) { return Run(from, day, dir, csv, false); }
     static string B64(string s) { return Encoding.UTF8.GetString(Convert.FromBase64String(s)); }
-    public static int Run(string from, string day, string dir, bool csv, bool login) {
-      o = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)); o.AutoFlush = true; Bot bot = null;
+    public static int Run(string from, string day, string dir, bool csv, bool login) { return Run(from, day, dir, csv, login, false); }
+    public static int Run(string from, string day, string dir, bool csv, bool login, bool north) {
+      string np = null, nc = null; o = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)); o.AutoFlush = true; Bot bot = null;
       try {
         try { SetProcessDPIAware(); } catch (EntryPointNotFoundException) { }
         DateTime f = DateTime.ParseExact(from, "yyyy-MM-dd", CultureInfo.InvariantCulture), d = DateTime.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture); bot = new Bot(new Ui(), delegate(string s) { o.WriteLine("{\"t\":\"stage\",\"msg\":" + Q(s) + "}"); });
-        if (login) { string[] a = (Console.In.ReadLine() ?? "").Split('|'); if (a.Length != 3) throw new StopException("รับข้อมูลล็อกอินไม่ได้"); bot.Pass = a[0] == "" ? null : B64(a[0]); bot.Db = B64(a[1]); bot.Line = int.Parse(a[2], CultureInfo.InvariantCulture); }
-        if (csv) { bot.LoadMs = 150000; bot.Csv = Path.Combine(Path.GetFullPath(dir), "month-" + day + "-" + DateTime.Now.ToString("HHmmss", CultureInfo.InvariantCulture)); bot.Run(f, d); o.WriteLine("{\"t\":\"csv\",\"file\":" + Q(bot.CsvFile) + "}"); return 0; }
+        if (login) { string[] a = (Console.In.ReadLine() ?? "").Split('|'); if (a.Length != 6) throw new StopException("รับข้อมูลล็อกอินไม่ได้"); bot.Pass = a[0] == "" ? null : B64(a[0]); bot.Db = B64(a[1]); bot.Line = int.Parse(a[2], CultureInfo.InvariantCulture); bot.Code = a[3] == "" ? null : B64(a[3]); np = B64(a[4]); nc = B64(a[5]); }
+        if (csv) { bot.LoadMs = 150000; bot.Csv = Path.Combine(Path.GetFullPath(dir), (north ? "north-" : "month-") + day + "-" + DateTime.Now.ToString("HHmmss", CultureInfo.InvariantCulture)); if (north) bot.Other(f, d, np, nc, delegate(bool ok) { o.WriteLine("{\"t\":\"home\",\"ok\":" + (ok ? "true" : "false") + "}"); }); else bot.Run(f, d); o.WriteLine("{\"t\":\"csv\",\"file\":" + Q(bot.CsvFile) + "}"); return 0; }
         Sales r = bot.Run(f, d); bool many = f != d; string png = Save(bot, dir, (many ? "month-" + from + "-" : "sales-") + day, r.Page); StringBuilder rows = new StringBuilder(); foreach (Sales x in r.Rows) rows.Append(rows.Length > 0 ? "," : "").Append("{\"date\":" + Q(x.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) + ",\"goods\":" + M(x.Goods) + ",\"discount\":" + M(x.Discount) + ",\"net\":" + M(x.Net) + "}");
         o.WriteLine("{\"t\":\"ok\",\"date\":" + Q(many ? day : r.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) + ",\"rows\":[" + rows + "],\"goods\":" + M(r.Goods) + ",\"discount\":" + M(r.Discount) + ",\"net\":" + M(r.Net) + ",\"image\":" + Q(png) + "}"); return 0;
       } catch (StopException e) { Fail(e is UserStop ? "user" : e is NotReady ? "notready" : e is NoSale ? "nosale" : e is BadLogin ? "login" : "stop", e.Message, bot, dir, day); return 1; }

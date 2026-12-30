@@ -23,20 +23,23 @@ function setToken(t) { if (FAKE) return fs.writeFileSync(file('line-token.bin'),
 const readToken = () => safeStorage.decryptString(fs.readFileSync(file('line-token.bin')));
 // ล็อกอิน Sea & Hill เอง: รหัสเข้ารหัสด้วยบัญชี Windows แบบเดียวกับ token ไม่ส่งกลับไปที่หน้าจอ ไม่ลง log
 const posCfg = () => { const p = store.read(file('pos.json')); return p && fs.existsSync(file('pos-pass.bin')) ? p : null; };
-function setPos(p) { // p = {on,pass,db,line}
-  if (!p.on) { for (const f of ['pos.json', 'pos-pass.bin']) fs.rmSync(file(f), { force: true }); return; }
+function setPos(p) { // p = {on,pass,db,line,code,north,northPass} north = รหัสร้านเหนือ ว่าง = ไม่ดึง
+  if (!p.on) { for (const f of ['pos.json', 'pos-pass.bin', 'north-pass.bin']) fs.rmSync(file(f), { force: true }); return; }
   if (p.pass) { if (!FAKE && !safeStorage.isEncryptionAvailable()) throw new Error('เครื่องนี้เข้ารหัสไม่ได้'); fs.writeFileSync(file('pos-pass.bin'), FAKE ? 'x' : safeStorage.encryptString(p.pass)); }
-  const old = store.read(file('pos.json')) || {}; store.write(file('pos.json'), { db: p.db, line: p.line, bad: p.pass || p.db !== old.db || p.line !== old.line ? '' : old.bad || '' });
+  if (!p.north) fs.rmSync(file('north-pass.bin'), { force: true }); else if (p.northPass) fs.writeFileSync(file('north-pass.bin'), FAKE ? 'x' : safeStorage.encryptString(p.northPass));
+  const old = store.read(file('pos.json')) || {}, same = !p.pass && p.db === old.db && p.line === old.line && (p.code || '') === (old.code || '');
+  store.write(file('pos.json'), { db: p.db, line: p.line, code: p.code || '', north: p.north || '', bad: same ? old.bad || '' : '', northBad: same && !p.northPass && p.north === old.north ? old.northBad || '' : '' });
 }
-const checkPos = (p) => !p.on ? '' : !p.pass && !posCfg() ? 'ใส่รหัสผ่าน Sea & Hill' : p.pass.length > 100 ? 'รหัสผ่านยาวเกินไป' : !p.db || p.db.length > 60 ? 'ใส่ชื่อฐานข้อมูล' : !Number.isInteger(p.line) || p.line < 1 || p.line > 10 ? 'บรรทัดฐานข้อมูลต้องเป็น 1–10' : '';
+const checkPos = (p) => !p.on ? '' : !p.pass && !posCfg() ? 'ใส่รหัสผ่าน Sea & Hill' : p.pass.length > 100 ? 'รหัสผ่านยาวเกินไป' : !p.db || p.db.length > 60 ? 'ใส่ชื่อฐานข้อมูล' : !Number.isInteger(p.line) || p.line < 1 || p.line > 10 ? 'บรรทัดฐานข้อมูลต้องเป็น 1–10' : [p.code, p.north].some((x) => x && !/^[\x21-\x7e]{1,40}$/.test(x)) ? 'รหัสร้านต้องเป็นอังกฤษ ไม่มีเว้นวรรค' : p.north && !p.code ? 'ใส่รหัสร้านวงเวียนด้วย' : p.north && p.north.toUpperCase() === p.code.toUpperCase() ? 'รหัสร้านเหนือซ้ำกับวงเวียน' : '';
 function fixPos() { // รหัสที่บันทึกไว้ก่อนหน้าเป็นแป้นไทย แปลงให้แล้วเริ่มลองใหม่
-  try { const c = posCfg(); if (!c || FAKE) return; const old = safeStorage.decryptString(fs.readFileSync(file('pos-pass.bin'))), now = eng(old); if (now !== old) { setPos({ on: true, pass: now, db: c.db, line: c.line }); log('รหัส Sea & Hill ถูกพิมพ์ด้วยแป้นไทย แปลงเป็นอังกฤษแล้ว'); } } catch (e) { log('ตรวจรหัส Sea & Hill ไม่ได้: ' + e.message); }
+  try { const c = posCfg(); if (!c || FAKE) return; const old = safeStorage.decryptString(fs.readFileSync(file('pos-pass.bin'))), now = eng(old); if (now !== old) { setPos({ on: true, pass: now, db: c.db, line: c.line, code: c.code, north: c.north }); log('รหัส Sea & Hill ถูกพิมพ์ด้วยแป้นไทย แปลงเป็นอังกฤษแล้ว'); } } catch (e) { log('ตรวจรหัส Sea & Hill ไม่ได้: ' + e.message); }
 }
 async function posPull(o) {
   const c = posCfg(); let login = null;
-  if (c) { let pass = ''; if (!c.bad) try { pass = safeStorage.decryptString(fs.readFileSync(file('pos-pass.bin'))); } catch (e) { log('เปิดรหัส Sea & Hill ไม่ได้ ให้ใส่ใหม่'); } login = { pass, db: c.db, line: c.line }; }
+  if (c) { let pass = ''; if (!c.bad) try { pass = safeStorage.decryptString(fs.readFileSync(file('pos-pass.bin'))); } catch (e) { log('เปิดรหัส Sea & Hill ไม่ได้ ให้ใส่ใหม่'); } login = { pass, db: c.db, line: c.line, code: c.code }; if (o.north) { login.north = c.north; login.northPass = pass; if (fs.existsSync(file('north-pass.bin'))) try { login.northPass = safeStorage.decryptString(fs.readFileSync(file('north-pass.bin'))); } catch (e) { log('เปิดรหัสร้านเหนือไม่ได้ ใช้รหัสเดียวกับวงเวียน'); } } }
   const r = await pull({ dir: posDir, login, ...o });
-  if (r.kind === 'login') { store.write(file('pos.json'), { ...c, bad: r.msg }); r.msg += ' • หยุดล็อกอินเองแล้ว แก้ในหน้าตั้งค่า'; notify(NAME, r.msg); }
+  if (r.kind === 'login' && o.north) { store.write(file('pos.json'), { ...c, northBad: r.msg }); notify(NAME, 'ร้านเหนือ: ' + r.msg); }
+  else if (r.kind === 'login') { store.write(file('pos.json'), { ...c, bad: r.msg }); r.msg += ' • หยุดล็อกอินเองแล้ว แก้ในหน้าตั้งค่า'; notify(NAME, r.msg); }
   return r;
 }
 const tokenOk = (t) => /^[\x21-\x7e]{20,1000}$/.test(t);
@@ -63,14 +66,15 @@ function state() {
   return { version:app.getVersion(), update:upd ? upd.state() : {status:'dev'}, cfg:c,
     hasToken:hasToken(), boot:!FAKE && bootOn(), busy, live, history, conn, status:statusNow(plan),
     warning:storageFault ? 'ข้อมูลสถานะเสีย ระงับส่ง ให้ผู้ดูแลตรวจสอบ' :
-      !c.owner ? 'ยังไม่ได้ใส่ไลน์ที่รับยอด ดูหน้าตั้งค่า' : posCfg()?.bad ? 'ล็อกอิน Sea & Hill เองไม่ได้ ดูหน้าตั้งค่า' : auto.s.pause ||
+      !c.owner ? 'ยังไม่ได้ใส่ไลน์ที่รับยอด ดูหน้าตั้งค่า' : posCfg()?.bad ? 'ล็อกอิน Sea & Hill เองไม่ได้ ดูหน้าตั้งค่า' : northOpen() ? 'หน้าล็อกอิน Sea & Hill อาจค้างเป็นรหัสร้านเหนือ ก่อนล็อกอินเช็กว่าเป็น '+(posCfg()?.code || 'วงเวียน') : posCfg()?.northBad ? 'ล็อกอินร้านเหนือไม่ได้ ดูหน้าตั้งค่า' : auto.s.pause ||
       (history.some(x=>x.problem) ? 'มีรายการต้องตรวจสอบ ดูประวัติด้านล่าง' : ''),
     last:last && {dayText:thai(last.date),netText:money(last.net),goodsText:money(last.goods),discountText:money(last.discount),
       monthText:!last.month ? '' : last.month.error ? 'ยอดสะสม: '+last.month.error : 'สะสม '+spanText(last.month)+'  '+money(last.month.net)+' บาท'+(last.month.via ? last.month.via === 'csv' ? ' · จาก CSV' : ' · อ่านจากภาพ' : ''),
       indexText:!last.month?.index ? '' : last.month.index.error ? 'ดัชนี: '+last.month.index.error : 'ดัชนีส่วนต่าง '+signed(last.month.index.pct)+'%  เทียบ '+spanText(last.month.index.base)+' '+money(last.month.index.base.net),
       yearText:!last.year ? '' : last.year.error ? 'ยอดทั้งปี: '+last.year.error : 'ทั้งปี '+yearSpan(last.year)+'  '+money(last.year.net)+' บาท'+yearNote(last.year),
+      northText:!last.north ? '' : last.north.error ? 'ร้านเหนือ: '+last.north.error : 'ร้านเหนือ '+money(last.north.day.net)+(last.north.month ? '  สะสม '+money(last.north.month.net) : '')+' บาท',
       available:last.date === yesterday() && !storageFault},
-    pos:(c => c ? {on:true, db:c.db, line:c.line, bad:c.bad || ''} : {on:false, db:'', line:'', bad:''})(posCfg()),
+    pos:(c => c ? {on:true, db:c.db, line:c.line, code:c.code || '', north:c.north || '', northOwn:fs.existsSync(file('north-pass.bin')), bad:c.bad || '', northBad:c.northBad || ''} : {on:false, db:'', line:'', code:'', north:'', bad:'', northBad:''})(posCfg()),
     plan:plan.why || 'กำลังจะทำงาน', range:hm(c.from)+'–'+hm(c.to) };
 }
 const whoText = () => (toName ? 'ไลน์ "'+toName+'"' : 'ไลน์ที่ลงท้าย '+auto.c.owner.slice(-4));
@@ -175,6 +179,18 @@ async function doIndex(day) {
   }
   last.month.index = month.index(base, last.month); return null;
 }
+// ร้านเหนือ: ล็อกอินคนละรหัสร้านในหน้าต่างแยก ไม่ได้ก็ยังส่งยอดวงเวียน
+const doAll = async (day) => await doMonth(day) || doNorth(day);
+const northOpen = () => fs.existsSync(file('north-open.json')); // หน้าล็อกอินอาจค้างเป็นรหัสร้านเหนือ
+function setHome(ok) { if (ok) { fs.rmSync(file('north-open.json'), { force: true }); log('หน้าล็อกอินกลับเป็นวงเวียนแล้ว'); } else store.write(file('north-open.json'), { at: new Date().toISOString() }); }
+async function doNorth(day) {
+  delete last.north; const c = posCfg(); if (!c || !c.north) return null; if (c.bad || c.northBad) { last.north = { error: 'ล็อกอินไม่ได้ ดูหน้าตั้งค่า' }; return null; }
+  const from = month.first(day), say = (m) => refresh('work', m.startsWith('ร้านเหนือ') ? m : 'ร้านเหนือ: ' + m); log(`ร้านเหนือ ${from} ถึง ${day}`); say('กำลังดึง');
+  const r = FAKE ? { ok: true, rows: [{ date: day, net: 30000 }], net: 100000 } : await posPull({ day, from, csv: true, north: true, out: results(), onStage: (m) => { log(m); say(m); }, onHome: setHome });
+  if (northOpen()) notify('เช็กก่อนล็อกอิน Sea & Hill', 'หน้าล็อกอินอาจค้างเป็นรหัสร้านเหนือ ต้องเป็น ' + c.code);
+  if (!r.ok) { log('ร้านเหนือไม่ได้: ' + r.msg + (r.image ? ' ภาพ: ' + path.basename(r.image) : '')); last.north = { error: r.msg }; return r.kind === 'user' ? r : null; }
+  last.north = month.north(r, day, last.net, last.month); log('ร้านเหนือครบ'); return null;
+}
 // งานเดียวต่อครั้ง ใครมาทีหลังรอรอบหน้า
 async function exclusive(f) { if (busy) return { error: 'กำลังทำงานอยู่ รอสักครู่' }; busy = true; refresh(); try { return await f(); } catch (e) { log('ผิดพลาด: ' + (e && e.stack || e)); refresh('sad', 'มีปัญหา: ' + (e && e.message)); return { error: String(e && e.message) }; } finally { busy = false; if (bar && live.text) barClose(); refresh(); } }
 
@@ -185,7 +201,7 @@ async function tick() {
   await exclusive(async () => {
     if (p.do === 'send') return void await sendDay(p.day);
     if (!await warn(10)) { auto.pullFailed(p.day, new Date(), 'user', 'มีคนใช้เครื่องอยู่'); return; }
-    let r = await doPull(p.day); if (r.ok) { r = await doMonth(p.day) || last; } const at = new Date();
+    let r = await doPull(p.day); if (r.ok) { r = await doAll(p.day) || last; } const at = new Date();
     if (r.ok) { const newest = addDays(key(at), -1); auto.pulled(p.day, message(r, at, p.day < newest)); refresh('happy', 'ได้ยอดแล้ว กำลังจะส่ง'); setTimeout(tick, 500); return; }
     auto.pullFailed(p.day, at, r.kind, r.msg);
     if (r.kind !== 'user' && auto.tries(p.day, at) === 3) notify(NAME, 'ตรวจรายงาน ' + thai(p.day) + ' ในแอป');
@@ -200,7 +216,7 @@ function ipc() {
     try {
       const day = yesterday();
       const r = await doPull(day);
-      if (r.ok) { const stop = await doMonth(day); if (stop) { refresh('sad', stop.msg + ' ยังไม่ได้ส่ง'); return {}; } }
+      if (r.ok) { const stop = await doAll(day); if (stop) { refresh('sad', stop.msg + ' ยังไม่ได้ส่ง'); return {}; } }
       const d = auto.peek(day);
       if (!r.ok && !d.done && d.job) {
         d.job.hold = 'ดึงใหม่ไม่สำเร็จ พักยอดเดิม ตรวจ LINE ก่อน';
@@ -219,7 +235,7 @@ function ipc() {
     try {
       const day = yesterday(), days = month.load(store.read(file('month.json'))); month.clear(days, day); store.write(file('month.json'), { days }); for (const f of ['base.json', 'year.json']) fs.rmSync(file(f), { force: true });
       const r = await doPull(day); if (!r.ok) { refresh('sad', r.msg); return {}; }
-      const stop = await doMonth(day); refresh(stop || last.month.error ? 'sad' : 'happy', stop ? stop.msg : last.month.error ? 'นับยอดสะสมไม่ได้ ' + last.month.error : 'นับยอดสะสมใหม่แล้ว ยังไม่ได้ส่ง'); return {};
+      const stop = await doAll(day); refresh(stop || last.month.error ? 'sad' : 'happy', stop ? stop.msg : last.month.error ? 'นับยอดสะสมไม่ได้ ' + last.month.error : 'นับยอดสะสมใหม่แล้ว ยังไม่ได้ส่ง'); return {};
     } finally { show(); }
   }));
   on('copy', () => { if (last) clipboard.writeText(message(last, last.at, false)); return {}; });
@@ -244,7 +260,7 @@ function ipc() {
     if (a.cfg.auto && !c.auto) return {error:'ตรวจผู้รับและช่วงเวลาอย่างน้อย 30 นาที'};
     const bad = checkConfig(c,hasToken() || !!token);
     if (bad || (token && !tokenOk(token))) return {error:bad || 'ตรวจ LINE token อีกครั้ง'};
-    const pos = a.pos && {on:!!a.pos.on, pass:String(a.pos.pass || ''), db:String(a.pos.db || '').trim(), line:Number(a.pos.line)}, typed = pos && pos.pass; if (pos) pos.pass = eng(pos.pass); const badPos = pos && checkPos(pos);
+    const pos = a.pos && {on:!!a.pos.on, pass:String(a.pos.pass || ''), db:String(a.pos.db || '').trim(), line:Number(a.pos.line), code:String(a.pos.code || '').trim(), north:String(a.pos.north || '').trim(), northPass:eng(String(a.pos.northPass || ''))}, typed = pos && pos.pass; if (pos) pos.pass = eng(pos.pass); const badPos = pos && checkPos(pos);
     if (badPos) return {error:badPos};
     const changed = c.owner !== auto.c.owner, retest = changed || !!token;
     if (changed) c.auto = false;

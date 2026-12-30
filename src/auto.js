@@ -39,12 +39,17 @@ const late0 = (t) => t.start > t.from.slice(0, 5) + '01-07'; // ต้นปี�
 function yearText(t) {
   if (!t || t.error) return ''; return `\nยอดทั้งปี ${yearSpan(t)}\nสุทธิ ${money(t.net)} บาท\nก่อนลด ${money(t.goods)} / ส่วนลด ${money(t.discount)}${late0(t) ? '\nในระบบเริ่มมียอด ' + dm(t.start) : ''}\n`;
 }
+function northText(s) {
+  const n = s.north; if (!n) return ''; const gap = s.month ? '\n' : '\n\n'; if (n.error) return gap + 'ร้านเหนือ: ยังดึงยอดไม่ได้\n';
+  const part = (x) => `${money(x.net)} บาท\n(เหนือ ${money(x.north)} − วงเวียน ${money(x.minus)})\n`;
+  return `${gap}ร้านเหนือ (หักยอดวงเวียนแล้ว)\nวันที่ ${dm(s.date)} สุทธิ ${part(n.day)}${n.month ? `สะสม ${spanText(n.month)} สุทธิ ${part(n.month)}` : ''}`;
+}
 function monthText(t) { // ยอดสะสมต้นเดือนถึงเมื่อวาน ถ้าได้ไม่ครบต้องบอกตรงๆ
   if (!t) return ''; if (t.error) return '\n\nยอดสะสมเดือนนี้: ยังนับไม่ครบ\n';
   return `\n\nยอดสะสม ${spanText(t)}\nสุทธิ ${money(t.net)} บาท\nก่อนลด ${money(t.goods)} / ส่วนลด ${money(t.discount)}${t.empty.length ? '\nไม่มียอดขายวันที่ ' + t.empty.join(', ') : ''}\n${indexText(t.index)}`;
 }
 function message(s, now, late) {
-  return `ยอดขาย${thai(s.date)}${late ? ' (ส่งย้อนหลัง)' : ''}\nสุทธิ ${money(s.net)} บาท\nก่อนลด ${money(s.goods)} / ส่วนลด ${money(s.discount)}${monthText(s.month)}${s.month ? yearText(s.year) : ''}\nดึงข้อมูลเมื่อ ${p2(now.getDate())}/${p2(now.getMonth() + 1)}/${now.getFullYear() + 543} ${p2(now.getHours())}:${p2(now.getMinutes())} น.`;
+  return `${s.north ? 'ร้านวงเวียน\n' : ''}ยอดขาย${thai(s.date)}${late ? ' (ส่งย้อนหลัง)' : ''}\nสุทธิ ${money(s.net)} บาท\nก่อนลด ${money(s.goods)} / ส่วนลด ${money(s.discount)}${monthText(s.month)}${s.month ? yearText(s.year) : ''}${northText(s)}\nดึงข้อมูลเมื่อ ${p2(now.getDate())}/${p2(now.getMonth() + 1)}/${now.getFullYear() + 543} ${p2(now.getHours())}:${p2(now.getMinutes())} น.`;
 }
 
 // Each day owns an immutable recipient and retry key until reviewed.

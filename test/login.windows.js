@@ -5,10 +5,17 @@ const assert = require('node:assert/strict'), fs = require('fs'), os = require('
 const dir = path.join(process.env['ProgramFiles(x86)'], 'seaandhill', 'seaandhillpos'), exe = path.join(dir, 'seaandhillpos.exe'); fs.mkdirSync(dir, { recursive: true });
 execFileSync(path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['/nologo', '/target:winexe', '/out:' + exe, '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', path.join(__dirname, 'FakePos.cs')], { stdio: 'inherit' });
 const stop = () => { try { execFileSync('taskkill', ['/F', '/IM', 'seaandhillpos.exe'], { stdio: 'ignore' }); } catch (e) { /* ไม่ได้เปิดอยู่ */ } };
-async function go(login) { const seen = [], r = await pull({ dir: path.join(__dirname, '..', 'pos'), day: '2027-01-15', out: path.join(os.tmpdir(), 'seven-login'), login, onStage: (m) => { seen.push(m); console.log('   ' + m); } }); console.log('  =', r.kind, r.msg); return { ...r, seen: seen.join('\n') }; }
+const count = () => (execFileSync('tasklist', ['/FI', 'IMAGENAME eq seaandhillpos.exe', '/NH']).toString().match(/seaandhillpos/gi) || []).length, memo = path.join(os.tmpdir(), 'fakepos-code.txt');
+async function go(login, more) { const seen = [], r = await pull({ dir: path.join(__dirname, '..', 'pos'), day: '2027-01-15', out: path.join(os.tmpdir(), 'seven-login'), login, ...more, onStage: (m) => { seen.push(m); console.log('   ' + m); } }); console.log('  =', r.kind, r.msg); return { ...r, seen: seen.join('\n') }; }
 (async () => {
   let r = await go({ pass: 'p@ss|ไทย', db: 'DB_4', line: 4 }); assert(r.seen.includes('ปิดหน้าต่าง Check for Update')); assert(r.seen.includes('เข้า Sea & Hill แล้ว')); assert(r.seen.includes('เปิดเมนู 4.ขาย')); assert(!r.seen.includes('p@ss')); console.log('ok  login ถึงหน้าหลัก');
-  r = await go({ pass: 'p@ss|ไทย', db: 'DB_9', line: 4 }); assert.equal(r.kind, 'notready'); assert(!r.seen.includes('เปิดเมนู')); console.log('ok  login ฐานอื่นเปิดอยู่'); stop();
+  r = await go({ pass: 'p@ss|ไทย', db: 'DB_9', line: 4 }); assert.equal(r.kind, 'notready'); assert(!r.seen.includes('เปิดเมนู')); console.log('ok  login ฐานอื่นเปิดอยู่'); 
+  const home = [], shop = { pass: 'p@ss|ไทย', db: 'DB_4', line: 4, code: 'HOME', north: 'NORTH', northPass: 'p@ss|ไทย' }, opt = { from: '2027-01-01', csv: true, north: true, onHome: (x) => home.push(x) };
+  r = await go(shop, opt); assert(r.seen.includes('พิมพ์รหัสผู้ให้บริการ') && r.seen.includes('เปิดเมนู 4.ขาย')); assert.match(r.msg, /4\.ขาย/); // ร้านจำลองไม่มีเมนู จึงหยุดตรงนี้
+  assert.deepEqual(home, [false, true]); assert.equal(fs.readFileSync(memo, 'utf8'), 'HOME'); assert.equal(count(), 1); console.log('ok  login ร้านเหนือแยกหน้าต่าง ร้านเดิมยังเปิดอยู่ หน้าล็อกอินกลับเป็นเดิม');
+  home.length = 0; r = await go({ ...shop, northPass: 'ผิด' }, opt); assert.equal(r.kind, 'login'); assert.deepEqual(home, [false, true]); assert.equal(fs.readFileSync(memo, 'utf8'), 'HOME'); assert.equal(count(), 1); console.log('ok  login ร้านเหนือรหัสผิด');
+  stop(); fs.writeFileSync(memo, 'NORTH'); r = await go({ pass: 'p@ss|ไทย', db: 'DB_4', line: 4, code: 'HOME' }); assert(r.seen.includes('เข้า Sea & Hill แล้ว')); assert.equal(fs.readFileSync(memo, 'utf8'), 'HOME'); console.log('ok  login หน้าล็อกอินค้างเป็นร้านเหนือ แก้ให้เอง');
+  stop();
   r = await go({ pass: 'ผิด', db: 'DB_4', line: 4 }); assert.equal(r.kind, 'login'); assert.match(r.msg, /ไม่ถูกต้อง/); console.log('ok  login รหัสผิด'); stop();
   r = await go({ pass: 'p@ss|ไทย', db: 'DB_4', line: 1 }); assert.equal(r.kind, 'login'); console.log('ok  login เลือกผิดบรรทัด'); stop();
   r = await go({ pass: '', db: 'DB_4', line: 4 }); assert.equal(r.kind, 'notready'); assert.match(r.msg, /ไม่เจอ Sea/); console.log('ok  login พักไว้ ไม่เปิดเอง');

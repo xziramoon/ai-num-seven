@@ -7,7 +7,7 @@ function cells(line) { // รองรับช่องที่มีเคร
   r.push(s.trim()); return r;
 }
 function date(s) { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s); if (!m) return ''; const y = m[3] > 2400 ? m[3] - 543 : +m[3], d = new Date(Date.UTC(y, m[2] - 1, +m[1])); return d.getUTCMonth() === m[2] - 1 && d.getUTCDate() === +m[1] ? d.toISOString().slice(0, 10) : ''; }
-function satang(s) { const t = s.replace(/,/g, ''); if (!/^-?(\d+(\.\d{1,2})?|\.\d{1,2})$/.test(t)) throw new Error('ตัวเลขแปลก "' + s + '"'); return Math.round(Number(t) * 100); }
+function satang(s) { if (!s) return 0; const t = s.replace(/,/g, ''); if (!/^-?(\d+(\.\d{1,2})?|\.\d{1,2})$/.test(t)) throw new Error('ตัวเลขแปลก "' + s + '"'); return Math.round(Number(t) * 100); }
 function parse(buf, from, to) {
   const lines = new TextDecoder(buf[0] === 0xef && buf[1] === 0xbb ? 'utf-8' : 'windows-874').decode(buf).split(/\r?\n/), bad = (m) => { throw new Error(m); };
   const at = lines.findIndex((l) => { const c = cells(l); return HEAD.every((h, i) => c[i] === h); }); if (at < 0) bad('หัวตารางไม่เหมือนเดิม');

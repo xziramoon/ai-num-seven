@@ -24,7 +24,7 @@
 </nav>
 <section id="home" role="tabpanel" aria-labelledby="t-home">
 <p id="status" role="status"><i></i><span></span></p>
-<p id="day">ยังไม่ได้ดึงยอด</p><p id="net">–</p><p id="sub"></p><p id="monthrow"><span id="month"></span><button type="button" id="recount">นับใหม่</button></p><p id="index"></p><p id="year"></p>
+<p id="day">ยังไม่ได้ดึงยอด</p><p id="net">–</p><p id="sub"></p><p id="monthrow"><span id="month"></span><button type="button" id="recount">นับใหม่</button></p><p id="index"></p><p id="year"></p><p id="north"></p>
 <div class="two">
 <button id="pull" class="gold">ดึงยอดเมื่อวานและส่ง</button><button id="folder">ดูภาพรายงาน</button>
 <button id="copy" disabled>คัดลอกข้อความ</button><button id="send" disabled>ส่งเข้า LINE อีกครั้ง</button>
@@ -45,7 +45,11 @@
 <label class="ck"><input id="posOn" type="checkbox"> เปิด Sea &amp; Hill และล็อกอินเอง ถ้ายังไม่ได้เปิด</label>
 <div id="posBox" hidden><p id="posNote"></p><div id="passrow"><label>รหัสผ่าน Sea &amp; Hill<input id="posPass" type="password" autocomplete="off" maxlength="100"></label><button type="button" id="posShow">ดูรหัส</button></div><p id="posThai" role="alert" hidden>แป้นเป็นภาษาไทยอยู่ ตอนบันทึกแอปจะแปลงเป็นอังกฤษให้</p>
 <div class="grid"><label>ชื่อฐานข้อมูล<input id="posDb" maxlength="60" autocomplete="off" placeholder="ดูที่มุมซ้ายบนของโปรแกรม"></label>
-<label>อยู่บรรทัดที่<input id="posLine" type="number" min="1" max="10"></label></div></div>
+<label>อยู่บรรทัดที่<input id="posLine" type="number" min="1" max="10"></label></div>
+<label>รหัสร้านวงเวียน<input id="posCode" maxlength="40" autocomplete="off" placeholder="ช่อง รหัสผู้ให้บริการ ในหน้าล็อกอิน"></label>
+<label class="ck"><input id="northOn" type="checkbox"> ดึงยอดร้านเหนือด้วย (หักยอดวงเวียน)</label>
+<div id="northBox" hidden><p id="northNote"></p><div class="grid"><label>รหัสร้านเหนือ<input id="northCode" maxlength="40" autocomplete="off"></label>
+<label>รหัสผ่านร้านเหนือ<input id="northPass" type="password" autocomplete="off" maxlength="100"></label></div></div></div>
 <details id="more"><summary>ขั้นสูง • LINE และเวลาทำงาน</summary>
 <label>LINE Channel access token<input type="password" autocomplete="off" id="token"></label>
 <div class="grid"><label>เริ่มได้ตั้งแต่<input type="time" id="from" required></label>

@@ -118,6 +118,13 @@ let n = 0; const T = async (name, f) => { await f(); n++; console.log('ok  ' + n
     M.absorb(days, { ...g, rows: [{ date: '2026-03-05', net: 100.2, goods: 100.2, discount: 0 }, { date: '2026-11-30', net: 1, goods: 1, discount: 0 }] }, ''); const y = M.year(days, t); assert.deepEqual([y.net, y.goods, y.discount, y.start], [111.3, 111.5, .2, '2026-03-05']); assert(M.lacks(days, M.past('2027-02-01')));
     const say = (year) => message({ date: D3, net: 1, goods: 1, discount: 0, month: t, year }, new Date(2026, 11, 30, 8, 0), false); assert.match(say(y), /ยอดทั้งปี 1 ม\.ค\.–29 ธ\.ค\. 2569\nสุทธิ 111\.30 บาท\n.*\nในระบบเริ่มมียอด 5 มี\.ค\.\n\nดึงข้อมูล/); assert(!say({ error: 'x' }).includes('ทั้งปี')); assert(!say({ ...y, start: '2026-01-02' }).includes('เริ่มมี'));
   });
+  await T('ร้านเหนือหักวงเวียน', () => {
+    const M = require('../src/month'), D3 = '2026-12-29', t = { from: '2026-12-01', to: D3, net: 1000.5, goods: 1000.5, discount: 0, empty: [] }, r = { net: 5000.75, rows: [{ date: '2026-12-01', net: 4700.75 }, { date: D3, net: 300 }] };
+    const n = M.north(r, D3, 100.1, t); assert.deepEqual([n.day.net, n.month.net, n.month.to], [199.9, 4000.25, D3]); assert.equal(M.north({ net: 0, rows: [] }, D3, 50, { error: 'x' }).day.net, -50);
+    const s = { date: D3, net: 100.1, goods: 100.1, discount: 0, month: t, north: n }, m = message(s, new Date(2026, 11, 30, 8, 0), false);
+    assert.match(m, /^ร้านวงเวียน\nยอดขายวัน/); assert.match(m, /\n\nร้านเหนือ \(หักยอดวงเวียนแล้ว\)\nวันที่ 29 ธ\.ค\. สุทธิ 199\.90 บาท\n\(เหนือ 300\.00 − วงเวียน 100\.10\)\nสะสม 1–29 ธ\.ค\. 2569 สุทธิ 4,000\.25 บาท\n.*\n\nดึงข้อมูล/);
+    assert.match(message({ ...s, north: { error: 'x' } }, new Date(), false), /ร้านเหนือ: ยังดึงยอดไม่ได้\n\nดึง/); assert(!message({ ...s, north: undefined }, new Date(), false).includes('ร้าน'));
+  });
   await T('ไฟล์ CSV', async () => {
     const { parse } = require('../src/csv'), M = require('../src/month'), fs = require('fs'), os = require('os'), path = require('path');
     const enc = (t) => Buffer.from([...t].map((c) => c.charCodeAt(0) >= 0xe00 ? c.charCodeAt(0) - 0xe00 + 0xa0 : c.charCodeAt(0))), head = 'เอกสารวันที่,มูลค่าสินค้า,มูลค่าส่วนลด,มูลค่าหลังหักส่วนลด,มูลค่ายกเว้นภาษี,ยอดก่อนภาษี,ภาษีมูลค่าเพิ่ม,มูลค่าหลังคิดภาษี,มูลค่าสินค้าภาษีอัตราศูนย์,มูลค่าสุทธิ';
