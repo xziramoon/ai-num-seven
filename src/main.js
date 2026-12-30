@@ -164,7 +164,7 @@ async function doYear(day) {
       if (r.ok) { month.absorb(days, r, ''); store.write(file('year.json'), { days }); err = ''; if (!i) break; continue; }
       err = r.msg; log('ยอดทั้งปีไม่ได้: ' + r.msg + (r.image ? ' ภาพ: ' + path.basename(r.image) : '')); if (r.kind === 'user') { last.year = { error: r.msg }; return r; } if (i || r.kind === 'notready' || r.kind === 'login') break;
     }
-    if (err) { last.year = { error: 'ดึงไม่สำเร็จ จะลองใหม่รอบหน้า' }; return null; }
+    if (err) { last.year = { error: err + ' • จะลองใหม่รอบหน้า' }; return null; }
   }
   last.year = month.year(days, last.month) || { error: 'ยังนับไม่ครบ' }; return null;
 }

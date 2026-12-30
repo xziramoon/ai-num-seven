@@ -37,7 +37,7 @@ const dm = (k) => { const [, m, d] = k.split('-').map(Number); return `${d} ${MO
 const yearSpan = (t) => `${dm(t.from)}–${dm(t.to)} ${Number(t.to.slice(0, 4)) + 543}`;
 const late0 = (t) => t.start > t.from.slice(0, 5) + '01-07'; // ต้นปีไม่มียอดในระบบ ต้องบอก ไม่ให้เข้าใจว่าครบปี
 function yearText(t) {
-  if (!t || t.error) return ''; return `\nยอดทั้งปี ${yearSpan(t)}\nสุทธิ ${money(t.net)} บาท\nก่อนลด ${money(t.goods)} / ส่วนลด ${money(t.discount)}${late0(t) ? '\nในระบบเริ่มมียอด ' + dm(t.start) : ''}\n`;
+  if (!t) return ''; if (t.error) return '\nยอดทั้งปี: ยังดึงไม่ได้\n'; return `\nยอดทั้งปี ${yearSpan(t)}\nสุทธิ ${money(t.net)} บาท\nก่อนลด ${money(t.goods)} / ส่วนลด ${money(t.discount)}${late0(t) ? '\nในระบบเริ่มมียอด ' + dm(t.start) : ''}\n`;
 }
 function northText(s) {
   const n = s.north; if (!n) return ''; const gap = s.month ? '\n' : '\n\n'; if (n.error) return gap + 'ร้านเหนือ: ยังดึงยอดไม่ได้\n';
