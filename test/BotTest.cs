@@ -11,7 +11,10 @@ class Fake : Ui {
   public string at = "main", pass, title = "DB_2 : Sea And Hill POS Version", said; public bool wrong, noBackup; public int row, launches, logins, answers; int gridClicks;
   public override string Stage() { return at == "none" ? "none" : at == "upd" ? "busy" : at == "main" || at == "warn" ? "main" : "login"; } public override void Launch() { launches++; at = "upd"; vals["รหัสผ่าน:"] = ""; vals["รหัสผู้ให้บริการ:"] = vals["กลุ่มข้อมูล:"] = saved; if (single) said = "โปรแกรมเปิดอยู่แล้ว"; } public override string Title() { return title; } public override string User() { return "u"; }
   public int drop, updates; public bool stuck; public override bool BoxClear(string b) { edit = b; vals[b] = ""; return true; } public override void PassKey(char c) { if (drop-- != 1) vals[edit] += c; pass = vals["รหัสผ่าน:"]; } public override int PassLen() { return vals[edit].Length; }
-  const string Cust = "รหัสลูกค้า/ลูกหนี้:"; public bool inTake, noAll, noOne, wrongRow; public int takes, realRow = 12; int loadClicks; public bool noSearch; string found = "", opened = ""; const string Takes = "รายงานสรุปมูลค่าการขาย 12 เดือน แยกตามลูกค้า";
+  const string Cust = "รหัสลูกค้า/ลูกหนี้:"; public bool inTake, noAll, noOne, wrongRow; public int takes, realRow = 12; int loadClicks; public bool noSearch, hidden;
+  public override Bitmap Shot(Rectangle r) { Bitmap b = new Bitmap(r.Width, r.Height); using (Graphics g = Graphics.FromImage(b)) g.Clear(Color.White); if (st != "load") return b; int line = vals["search"] == "4017" ? 1 : realRow; if (hidden && line != 1 || wrongRow && hidden) return b; int top = 24 + (int)Math.Round(16.45 * (line - 1)) - 6; for (int y = 0; y < Code4017.Shape.Length; y++) for (int x = 0; x < Code4017.Shape[0].Length; x++) if (Code4017.Shape[y][x] == '#') b.SetPixel(43 + x, top + y, Color.Black); return b; }
+  public override bool Type(string s) { foreach (char c in s) if (c >= ' ') vals[edit] += c; return true; }
+  string opened = ""; const string Takes = "รายงานสรุปมูลค่าการขาย 12 เดือน แยกตามลูกค้า";
   public override bool BoxAt(Point q) { if (noSearch || st != "load" || !new Rectangle(362, 156, 596, 20).Contains(q)) return false; edit = "search"; vals[edit] = ""; return true; } public override Rectangle FindIn(string w, string id) { return w == "Load Report" && id == "_gridData" && (st == "load" || opened != "") ? new Rectangle(276, 179, 842, 417) : w == Takes && opened == Takes && id == "_processButton" ? new Rectangle(983, 585, 86, 26) : Rectangle.Empty; } public override string ChildOf(string w) { return opened; }
   // รหัสร้านที่หน้าล็อกอินจำไว้ (saved) และโปรแกรมที่คนขายเปิดอยู่ (shop)
   string edit; public Dictionary<string, string> vals = new Dictionary<string, string> { { "รหัสผ่าน:", "" }, { "รหัสผู้ให้บริการ:", "HOME" }, { "กลุ่มข้อมูล:", "HOME" }, { Cust, "" } }; public string saved = "HOME", northPass = "p@ss|ไทย"; public int fresh, quits; public bool grid, single;
@@ -107,7 +110,8 @@ class T {
     shop("กรองเฉพาะวงเวียน", f => f.noAll = true, (r, f, h) => r == "OK" && f.takes == 2 && f.vals["รหัสลูกค้า/ลูกหนี้:"] == "C-1:C-1" && f.saved == "HOME");
     shop("ไม่ได้เบิก ยืนยันด้วยทุกลูกค้า", f => f.noOne = true, (r, f, h) => r == "OK" && f.takes == 4 && f.vals["รหัสลูกค้า/ลูกหนี้:"] == "" && f.saved == "HOME");
     shop("กรองก็ไม่ได้ ทุกลูกค้าก็ไม่ได้", f => f.noOne = f.noAll = true, (r, f, h) => r.StartsWith("StopException") && f.takes == 2 && h == "-+" && f.saved == "HOME");
-    shop("ไม่มีช่องค้นหา นับบรรทัดแทน", f => { f.noSearch = true; f.realRow = 17; }, (r, f, h) => r == "OK" && f.takes == 2);
+    shop("4017 ไม่อยู่ในจอ ต้องค้นหา", f => f.hidden = true, (r, f, h) => r == "OK" && f.takes == 2);
+    shop("ไม่เห็น 4017 เลย ไม่คลิก", f => f.hidden = f.noSearch = true, (r, f, h) => r.Contains("ไม่เห็นรายงาน 4017") && f.takes == 0 && h == "-+" && f.saved == "HOME");
     shop("ลำดับรายงาน 4.17 เปลี่ยน ไม่ใช้", f => f.wrongRow = true, (r, f, h) => r.Contains("เปิดได้รายงานอื่น") && f.takes == 0 && h == "-+" && f.saved == "HOME");
     shop("รหัสผ่านคนละตัว", f => f.northPass = "other", (r, f, h) => r == "OK" && f.saved == "HOME");
     shop("ต้องเลือกฐานข้อมูลเอง", f => f.grid = true, (r, f, h) => r == "OK" && f.saved == "HOME");

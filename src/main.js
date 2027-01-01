@@ -72,8 +72,8 @@ function state() {
       monthText:!last.month ? '' : last.month.error ? 'ยอดสะสม: '+last.month.error : 'สะสม '+spanText(last.month)+'  '+money(last.month.net)+' บาท'+(last.month.via ? last.month.via === 'csv' ? ' · จาก CSV' : ' · อ่านจากภาพ' : ''),
       indexText:!last.month?.index ? '' : last.month.index.error ? 'ดัชนี: '+last.month.index.error : 'ดัชนีส่วนต่าง '+signed(last.month.index.pct)+'%  เทียบ '+spanText(last.month.index.base)+' '+money(last.month.index.base.net),
       yearText:!last.year ? '' : last.year.error ? 'ยอดทั้งปี: '+last.year.error : 'ทั้งปี '+yearSpan(last.year)+'  '+money(last.year.net)+' บาท'+yearNote(last.year),
-      northText:!north || north.date !== last.date ? '' : north.error ? 'ร้านเหนือ: '+north.error : 'ร้านเหนือ '+money(north.day.net)+'  สะสม '+money(north.month.net)+' บาท',
       available:last.date === yesterday() && !storageFault},
+    northText:!north ? '' : north.error ? 'ร้านเหนือ: '+north.error : 'ร้านเหนือ '+money(north.day.net)+'  สะสม '+money(north.month.net)+' บาท', northReady:!!north && !north.error,
     pos:(c => c ? {on:true, db:c.db, line:c.line, code:c.code || '', north:c.north || '', take:c.take || '', northOwn:fs.existsSync(file('north-pass.bin')), bad:c.bad || '', northBad:c.northBad || ''} : {on:false, db:'', line:'', code:'', north:'', take:'', bad:'', northBad:''})(posCfg()),
     plan:plan.why || 'กำลังจะทำงาน', range:hm(c.from)+'–'+hm(c.to) };
 }
@@ -96,7 +96,7 @@ function show() { if (!win || win.isDestroyed()) createWin(true); win.show(); if
 
 function lock(w) { w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', (e) => e.preventDefault()); }
 function createWin(visible) {
-  win = new BrowserWindow({ width: 820, height: 668, useContentSize: true, resizable: false, maximizable: false, show: false, title: NAME, icon: icon(), backgroundColor: '#b3201c', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false } });
+  win = new BrowserWindow({ width: 820, height: 690, useContentSize: true, resizable: false, maximizable: false, show: false, title: NAME, icon: icon(), backgroundColor: '#b3201c', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false } });
   win.setMenu(null); lock(win); win.loadFile(path.join(__dirname, 'ui', 'index.html')); if (visible) win.once('ready-to-show', () => win.show());
   win.on('close', (e) => { if (!quitting && auto.c.auto) { e.preventDefault(); win.hide(); notify(NAME, 'ยังทำงานอยู่นะครับ ปิดจริงได้จากไอคอนมุมขวาล่าง'); } });
 }
@@ -160,6 +160,12 @@ async function doMonth(day) {
 // ยอดทั้งปี: เดือนก่อนๆ ดึงทีเดียวทั้งก้อน ถ้าไม่ได้แบ่งทีละ 3 เดือน ไม่สำเร็จก็ส่งยอดอื่นตามปกติ
 async function doYear(day) {
   const g = month.past(day); delete last.year; if (!g) return null; const days = month.load(store.read(file('year.json')));
+  { // ดึง 1 ม.ค. ถึงเมื่อวานตรงๆ ทุกวัน (Boss กำหนด 1 ม.ค. 2570) ไม่ได้ค่อยใช้เดือนก่อนๆ ที่จำไว้ + ยอดเดือนนี้
+    const all = { from: g.from, to: day }, say = (m) => refresh('work', `ยอดทั้งปี ${yearSpan(all)}: ${m}`); log(`ยอดทั้งปี ${all.from} ถึง ${day} จาก CSV`); say('กำลังดึง');
+    const r = FAKE ? { ok: true, ...all, rows: [{ date: g.from, net: 5000, goods: 5000, discount: 0 }], net: 47345, goods: 47500, discount: 155 } : await posPull({ day, from: g.from, csv: true, out: results(), onStage: (m) => { log(m); say(m); } });
+    if (r.ok) { month.absorb(days, r, ''); store.write(file('year.json'), { days }); last.year = { ...all, net: r.net, goods: r.goods, discount: r.discount, start: r.rows[0].date }; return null; }
+    log('ยอดทั้งปีแบบรวดเดียวไม่ได้: ' + r.msg + (r.image ? ' ภาพ: ' + path.basename(r.image) : '')); if (r.kind !== 'stop') { last.year = { error: r.msg + ' • จะลองใหม่รอบหน้า' }; return r.kind === 'user' ? r : null; }
+  }
   if (month.lacks(days, g)) {
     let err = '';
     for (const [i, c] of [g, ...month.parts(g)].entries()) {
@@ -190,7 +196,7 @@ const northOn = () => { const c = posCfg(); return !!(c && c.north && !c.bad && 
 const northOpen = () => fs.existsSync(file('north-open.json')); // หน้าล็อกอินอาจค้างเป็นรหัสร้านเหนือ
 function setHome(ok) { if (ok) { fs.rmSync(file('north-open.json'), { force: true }); log('หน้าล็อกอินกลับเป็นวงเวียนแล้ว'); } else store.write(file('north-open.json'), { at: new Date().toISOString() }); }
 async function doNorth(day) { // คืน {ok} หรือ {ok:false,kind,msg}
-  const c = posCfg(), from = month.first(day), say = (m) => refresh('work', m.startsWith('ร้านเหนือ') ? m : 'ร้านเหนือ: ' + m); north = null; log(`ร้านเหนือ ${from} ถึง ${day}`); await barOpen().catch((e) => log('แถบสถานะ: ' + e.message)); say('กำลังดึง');
+  const c = posCfg(), from = month.first(day), say = (m) => refresh('work', m.startsWith('ร้านเหนือ') ? m : 'ร้านเหนือ: ' + m); north = null; log(`ร้านเหนือ ${from} ถึง ${day}`); await barOpen().catch((e) => log('แถบสถานะ: ' + e.message)); if (win && win.isVisible()) win.minimize(); say('กำลังดึง');
   const r = FAKE ? { ok: true, from, rows: [{ date: day, net: 30000 }], net: 100000, take: { day: 4000, month: 15000 } } : await posPull({ day, from, csv: true, north: true, out: results(), onStage: (m) => { log(m); say(m); }, onHome: setHome });
   if (northOpen()) notify('เช็กก่อนล็อกอิน Sea & Hill', 'หน้าล็อกอินอาจค้างเป็นรหัสร้านเหนือ ต้องเป็น ' + c.code);
   if (!r.ok) { log('ร้านเหนือไม่ได้: ' + r.msg + (r.image ? ' ภาพ: ' + path.basename(r.image) : '')); north = { date: day, error: r.msg }; return { ok: false, kind: r.kind, msg: 'ร้านเหนือ: ' + r.msg }; }
@@ -247,6 +253,15 @@ function ipc() {
       return {};
     } finally { show(); }
   }));
+  on('north', () => exclusive(async () => { // เฉพาะร้านเหนือ ไม่ยุ่งกับวงเวียน ไม่ส่ง LINE
+    if (!northOn()) return { error: 'ตั้งค่าร้านเหนือในหน้าตั้งค่าก่อน' };
+    try { const r = await doNorth(yesterday()); refresh(r.ok ? 'happy' : 'sad', r.ok ? 'ได้ยอดร้านเหนือแล้ว ยังไม่ได้ส่ง ตรวจแล้วกด ส่งร้านเหนือ' : r.msg); return {}; } finally { show(); }
+  }));
+  on('steps', () => { const d = path.join(results(), 'north-steps'); if (!fs.existsSync(d)) return { error: 'ยังไม่มีภาพขั้นตอน กด ทำเฉพาะร้านเหนือ ก่อน' }; shell.openPath(d); return {}; });
+  on('previewNorth', () => {
+    if (busy || !north || north.error || !hasToken() || !auto.c.owner) return null; const d = auto.peek(nkey(north.date));
+    preview = { id: crypto.randomUUID(), text: northMessage(north, north.at, north.date < yesterday()), to: whoText(), north: true, again: d.done ? 'ร้านเหนือวันนี้เคยส่งแล้ว กดยืนยันจะส่งอีกครั้ง' : d.job || d.msg ? 'มีงานร้านเหนือค้างอยู่ อาจเคยส่งถึงแล้ว กดยืนยันจะส่งใหม่' : '' }; return preview;
+  });
   on('recount', () => exclusive(async () => { // ล้างสมุดเดือนนี้แล้วนับใหม่ ใช้เมื่อมีคนแก้บิลย้อนหลัง
     try {
       const day = yesterday(), days = month.load(store.read(file('month.json'))); month.clear(days, day); store.write(file('month.json'), { days }); for (const f of ['base.json', 'year.json']) fs.rmSync(file(f), { force: true });
@@ -263,6 +278,7 @@ function ipc() {
     return preview;
   });
   on('send', id => exclusive(async () => {
+    if (preview && preview.id === id && preview.north && north && !north.error && hasToken()) { const k = nkey(north.date), text = preview.text; preview = null; auto.again(k, text); return {error:await sendDay(k)}; }
     if (!preview || preview.id !== id || !state().last?.available || !hasToken()) return {error:'ข้อมูลเปลี่ยน กรุณาตรวจใหม่'};
     preview = null;
     auto.again(last.date, message(last, last.at, false)); const error = await sendDay(last.date);

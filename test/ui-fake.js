@@ -42,6 +42,9 @@ app.whenReady().then(async()=>{
   assert(await run("$('month').textContent.includes('สะสม') && $('index').textContent.includes('ดัชนีส่วนต่าง') && (new Date(Date.now()-864e5).getMonth()===0 || $('year').textContent.includes('บาท'))"));
   if (process.env.SHOT) { await new Promise(r=>setTimeout(r,1500)); require('fs').writeFileSync(process.env.SHOT+'3.png',(await win.webContents.capturePage()).toPNG()); console.log(await run("api.preview().then(x=>x&&x.text)")); }
   await wait("state.history.length===2 && !state.busy && document.querySelector('#history').textContent.includes('ร้านเหนือ') && $('conn').className==='ok'");
+  assert(await run("!$('northrow').hidden && !$('northSend').disabled"));
+  await run("$('northGo').click()"); await wait("!state.busy && $('say').textContent.includes('ยังไม่ได้ส่ง')"); assert(await run("state.history.length===2 && $('net').textContent.includes('12,345')"));
+  await run("$('northSend').click()"); await wait("$('confirmSend').open && $('again').textContent.includes('ร้านเหนือวันนี้เคยส่ง') && !$('text').textContent.includes('วงเวียน\\n')"); await run("$('ok').click()"); await wait("!state.busy && $('say').textContent.includes('ส่งยอดร้านเหนือ')");
   await run("$('send').click()"); // ส่งซ้ำได้ แต่ต้องเตือน
   await wait("$('confirmSend').open && $('again').textContent.includes('เคยส่ง')");
   await run("$('cancel').click(); document.querySelector('#history .del').click()");

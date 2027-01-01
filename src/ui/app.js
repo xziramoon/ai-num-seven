@@ -20,10 +20,10 @@ function render(s) {
   $('month').textContent = s.last?.monthText || 'ยอดสะสมจะขึ้นหลังดึงยอด';
   $('index').textContent = s.last?.indexText || '';
   $('year').textContent = s.last?.yearText || '';
-  $('north').textContent = s.last?.northText || '';
+  $('north').textContent = s.northText; $('northrow').hidden = !s.pos.north; $('northSend').disabled = s.busy || !s.northReady;
   $('conn').textContent = s.conn ? s.conn.text : s.cfg.owner && s.hasToken ? 'ยังไม่ได้ทดสอบ LINE' : 'ยังไม่ได้ตั้งค่า LINE';
   $('conn').className = s.conn ? (s.conn.ok ? 'ok' : 'bad') : '';
-  for (const id of ['auto','pull','ok','test','delYes','recount']) $(id).disabled = s.busy;
+  for (const id of ['auto','pull','ok','test','delYes','recount','northGo']) $(id).disabled = s.busy;
   $('copy').disabled = !s.last || s.busy;
   $('send').disabled = s.busy || !s.last?.available;
   $('update').textContent = 'v'+s.version+' • '+({ready:'ติดตั้งรุ่นใหม่',latest:'รุ่นล่าสุด',downloading:'กำลังดาวน์โหลด',error:'ลองอัปเดตใหม่'}[s.update.status] || 'ตรวจอัปเดต');
@@ -116,15 +116,19 @@ $('delNo').onclick = () => $('confirmDel').close();
 $('delYes').onclick = async () => { $('confirmDel').close(); const r = await api.remove(delKey); if (r.error) say(r.error); };
 $('pull').onclick = async () => { const r = await api.pull(); if (r.error) say(r.error); };
 $('recount').onclick = async () => { const r = await api.recount(); if (r.error) say(r.error); };
-$('send').onclick = async () => {
-  ticket = await api.preview();
+$('northGo').onclick = async () => { const r = await api.north(); if (r.error) say(r.error); };
+$('steps').onclick = async () => { const r = await api.steps(); if (r.error) say(r.error); };
+$('northSend').onclick = () => sendTicket(api.previewNorth);
+$('send').onclick = () => sendTicket(api.preview);
+async function sendTicket(ask) {
+  ticket = await ask();
   if (!ticket) {settings(true); say('ตรวจผู้รับและ token ก่อนส่ง'); return;}
   if (!ticket.again) { const r = await api.send(ticket.id); if (r.error) say(r.error); return; } // ถามเฉพาะตอนจะส่งซ้ำ
   $('text').textContent = ticket.text;
   $('toName').textContent = 'ส่งให้ '+ticket.to;
   $('again').textContent = ticket.again;
   $('confirmSend').showModal();
-};
+}
 $('cancel').onclick = () => $('confirmSend').close();
 $('ok').onclick = async () => {
   $('confirmSend').close();
