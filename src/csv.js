@@ -38,7 +38,7 @@ function customer(buf, from, to, code) {
     if (!l.trim() || top.has(l)) continue; const c = cells(l); if (total !== null) bad('มีข้อมูลต่อท้ายยอดรวมในไฟล์ยอดเบิก'); if (c.length <= last) bad('แถวในไฟล์ยอดเบิกไม่ครบ');
     const v = satang(c[last]), months = c.slice(first, last).reduce((s, x) => s + satang(x), 0); if (months !== v) bad('ยอดเบิกรายเดือนรวมแล้วไม่ตรง');
     if (c.slice(0, first).some((x) => /^Grand Total/i.test(x))) { total = v; continue; }
-    sum += v; if (c[0].toUpperCase() === code.toUpperCase()) { got += v; hit++; }
+    sum += v; if (c.slice(0, first).some((x) => x.toUpperCase() === code.toUpperCase())) { got += v; hit++; }
   }
   if (total === null) bad('ไฟล์ยอดเบิกไม่มียอดรวม'); if (sum !== total) bad('ยอดเบิกรวมแล้วไม่ตรงยอดรวม'); if (hit > 1) bad('รหัสลูกค้าซ้ำในไฟล์ยอดเบิก'); return got / 100;
 }
