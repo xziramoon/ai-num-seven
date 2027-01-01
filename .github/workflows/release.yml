@@ -4,7 +4,7 @@ name: Release
 # คอมที่ร้านจะโหลดรุ่นใหม่เองผ่าน electron-updater
 on:
   push:
-    branches: [main]
+    branches: [main, day-csv]
   pull_request:
   workflow_dispatch:
 

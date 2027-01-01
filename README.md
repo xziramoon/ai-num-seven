@@ -18,7 +18,7 @@ GitHub จะทดสอบบน Windows, build และปล่อย Relea
 
 - `src/auto.js` ตัดสินใจว่าเมื่อไรต้องดึง ส่ง หรือแจ้งเตือน
 - `src/line.js` ส่ง LINE และเช็กการเชื่อมต่อ · `src/updater.js` อัปเดตตัวเอง · `src/main.js` ตัวหลัก · `src/ui/` หน้าจอ
-- `pos/PosPull.cs` กดเมนู POS อ่านตัวเลขจากภาพรายงาน (ยอดเมื่อวาน) และกด CSV Export เซฟไฟล์ (ยอดสะสม ถ้าไม่ได้ใช้ภาพแทน) · `src/csv.js` อ่านและตรวจไฟล์ CSV
+- `pos/PosPull.cs` กดเมนู POS อ่านตัวเลขจากภาพรายงาน (สำรอง) และกด CSV Export เซฟไฟล์ (ใช้ก่อนเสมอ) · `src/csv.js` อ่านและตรวจไฟล์ CSV
 - ล็อกอิน Sea & Hill เอง (เลือกเปิดได้): รหัสเข้ารหัสไว้ที่ `pos-pass.bin` ในเครื่องร้าน ส่งให้ตัวกดทาง stdin · `test/FakePos.cs` คือหน้าล็อกอินจำลองสำหรับทดสอบ
 - `cloudflare/worker.js` ตัวรับข้อความจาก LINE (ตอนนี้ตอบคำสั่ง `id`) วางในหน้า Edit code ของ Cloudflare Workers แล้วตั้ง `LINE_CHANNEL_ID` กับ Secret `LINE_SECRET` ที่นั่น แก้ไฟล์นี้แล้วต้องวางใหม่เอง ไม่ได้อัปเดตตามแอป
 - ลองหน้าจอโดยไม่มี POS: ตั้งตัวแปร `SEVEN_FAKE=ok` แล้ว `npm start` (ไม่ส่ง LINE จริง)

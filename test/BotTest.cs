@@ -71,6 +71,8 @@ class T {
       bool ok = r == "OK" && f.from == new DateTime(2026, 9, 1) && f.to == new DateTime(2026, 9, 30); if (!ok) bad++; Console.WriteLine((ok ? "ok  " : "FAIL ") + "CSV ย้อนไปกันยา | " + r); }
     { Fake f = new Fake { from = new DateTime(2026, 12, 30), to = new DateTime(2026, 12, 30), rep = new Bitmap(good), mode = 6, body = "x\r\n : 1/1/2569  : 30/11/2569 \r\nGrand Total : ,1" }; Bot b = new Bot(f, s => { }); b.LoadMs = 90000; b.Csv = System.IO.Path.Combine(dir, "year"); string r = "OK"; try { b.Run(new DateTime(2026, 1, 1), new DateTime(2026, 11, 30)); } catch (Exception e) { r = e.Message; }
       bool ok = r == "OK" && f.saves == 7; if (!ok) bad++; Console.WriteLine((ok ? "ok  " : "FAIL ") + "CSV ทั้งปี โหลดช้า | " + r + " saves " + f.saves); }
+    { DateTime ny = new DateTime(2027, 1, 1), eve = new DateTime(2026, 12, 31); Fake f = new Fake { from = ny, to = ny, rep = new Bitmap(good), body = "x\r\n : 31/12/2569  : 31/12/2569 \r\nGrand Total : ,1" }; Bot b = new Bot(f, x => { }); b.LoadMs = 9000; b.Csv = System.IO.Path.Combine(dir, "day"); string r = "OK"; try { b.Run(eve, eve); } catch (Exception e) { r = e.Message; }
+      bool ok = r == "OK" && f.from == eve && f.to == eve; if (!ok) bad++; Console.WriteLine((ok ? "ok  " : "FAIL ") + "CSV วันเดียวข้ามปี | " + r); }
     csv("ปกติ", f => { }, (r, f) => r == "OK" && f.exports == 1 && f.opens == 1);
     csv("ไม่ขึ้นหน้าต่าง", f => f.mode = 1, (r, f) => r.StartsWith("StopException") && r.EndsWith("+ภาพ") && f.exports == 1 && f.opens == 1);
     csv("หน้าต่างแปลก", f => f.mode = 2, (r, f) => r.Contains("ไม่รู้จัก") && f.saves == 0 && f.dismissed > 0);
