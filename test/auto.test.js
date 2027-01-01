@@ -77,7 +77,7 @@ let n = 0; const T = async (name, f) => { await f(); n++; console.log('ok  ' + n
   await T('confirmed numeric zero, reboot after interrupted third attempt', async()=>{
     const a=mk();
     const msg=message({date:D,net:0,goods:0,discount:0},t(24,8,0),false);
-    assert.match(msg,/0\.00/);
+    assert.match(msg,/\n0 บาท$/);
     a.pulled(D,msg);
     const job=a.day(D).job;
     job.start=+t(24,8,0);
@@ -95,7 +95,7 @@ let n = 0; const T = async (name, f) => { await f(); n++; console.log('ok  ' + n
     M.add(days, s('2026-12-29', 5)); assert.deepEqual(M.next(days, '2026-12-29'), { from: '2026-12-28', to: '2026-12-29' }); assert.equal(M.total(days, '2026-12-29'), null);
     assert.match(M.absorb(days, { from: '2026-12-28', to: '2026-12-29', rows: [s('2026-12-29', 6)] }, '2026-12-29'), /ไม่ตรง/);
     const j = {}; M.add(j, s('2027-01-01', 7)); assert.equal(M.next(j, '2027-01-01'), null); assert.equal(M.total(j, '2027-01-01').net, 7); M.clear(days, D2); assert.deepEqual(days, {}); assert.deepEqual(M.load({ days: { 'x': 1, '2026-12-01': { net: 'a' } } }), {});
-    const msg = message({ date: D2, net: 1, goods: 1, discount: 0, month: t }, new Date(2026, 11, 27, 8, 0), false); assert.match(msg, /ยอดสะสม 1–26 ธ\.ค\. 2569\nสุทธิ 344\.90 บาท/); assert.match(msg, /ไม่มียอดขายวันที่ 5\n/); assert.match(message({ date: D2, net: 1, goods: 1, discount: 0, month: { error: 'x' } }, new Date(), false), /ยังนับไม่ครบ/);
+    const msg = message({ date: D2, net: 1, goods: 1, discount: 0, month: t }, new Date(2026, 11, 27, 8, 0), false); assert.match(msg, /📅 รวมเดือน ธ\.ค\. \(วันที่ 1–26\)\n344\.90 บาท\n/); assert.match(msg, /\(ไม่มียอดขายวันที่ 5\)/); assert.match(message({ date: D2, net: 1, goods: 1, discount: 0, month: { error: 'x' } }, new Date(), false), /ยังนับไม่ครบ/);
     const run = (rows) => pull({ day: '2026-12-02', from: '2026-12-01', cmd: process.execPath, args: ['-e', `console.log(JSON.stringify({t:'ok',date:'2026-12-02',net:3.3,goods:3.3,discount:0,image:'',rows:${JSON.stringify(rows)}}))`] }); const r1 = { date: '2026-12-01', net: 1.1, goods: 1.1, discount: 0 }, r2 = { date: '2026-12-02', net: 2.2, goods: 2.2, discount: 0 };
     assert.equal((await run([r1, r2])).ok, true); assert.equal((await run([r2, r1])).ok, false); assert.equal((await run([r2])).ok, false); assert.equal((await run([])).ok, false);
   });
@@ -107,7 +107,7 @@ let n = 0; const T = async (name, f) => { await f(); n++; console.log('ok  ' + n
     const M = require('../src/month'), base = {}, p = (n) => String(n).padStart(2, '0'); for (let i = 1; i <= 30; i++) M.add(base, { date: '2026-09-' + p(i), net: 100, goods: 100, discount: 0 });
     const t = (to, net) => ({ from: to.slice(0, 8) + '01', to, net, goods: net, discount: 0, empty: [] });
     let x = M.index(base, t('2026-12-28', 3150)); assert.deepEqual([x.base.to, x.base.net, x.diff, x.pct], ['2026-09-28', 2800, 350, 12.5]);
-    const m = message({ date: '2026-12-28', net: 1, goods: 1, discount: 0, month: { ...t('2026-12-28', 3150), index: x } }, new Date(2026, 11, 29, 8, 0), false); assert.match(m, /เทียบ 1–28 ก\.ย\. 2569\nสุทธิ 2,800\.00 บาท\nส่วนต่าง \+350\.00 บาท\nดัชนีส่วนต่าง \+12\.50%\n\nดึงข้อมูล/);
+    const m = message({ date: '2026-12-28', net: 1, goods: 1, discount: 0, month: { ...t('2026-12-28', 3150), index: x } }, new Date(2026, 11, 29, 8, 0), false); assert.match(m, /📈 ดัชนีเทียบเดือน ก\.ย\. \(วันที่ 1–28\)\nขายดีขึ้น 12\.50%\nมากกว่าเดิม 350 บาท$/); assert.match(message({ date: '2026-12-28', net: 1, goods: 1, discount: 0, month: { ...t('2026-12-28', 2000), index: M.index(base, t('2026-12-28', 2000)) } }, new Date(), false), /📉 .*\nขายลดลง 28\.57%\nน้อยกว่าเดิม 800 บาท$/);
     x = M.index(base, t('2026-12-31', 2000)); assert.deepEqual([x.base.to, x.pct], ['2026-09-30', -33.33]); assert.equal(M.index(base, t('2027-01-01', 100)).pct, 0); assert.equal(M.index(base, t('2026-09-15', 1)), null);
     delete base['2026-09-03']; assert(M.index(base, t('2026-12-28', 1)).error); assert.equal(M.index({}, t('2026-12-28', 1)).base, undefined);
   });
@@ -116,7 +116,7 @@ let n = 0; const T = async (name, f) => { await f(); n++; console.log('ok  ' + n
     assert.deepEqual(M.parts(g).map((x) => x.from + x.to), ['2026-01-012026-03-31', '2026-04-012026-06-30', '2026-07-012026-09-30', '2026-10-012026-11-30']);
     const days = {}, t = { from: '2026-12-01', to: D3, net: 10.1, goods: 10.3, discount: .2, empty: [] }; assert.equal(M.year(days, t), null);
     M.absorb(days, { ...g, rows: [{ date: '2026-03-05', net: 100.2, goods: 100.2, discount: 0 }, { date: '2026-11-30', net: 1, goods: 1, discount: 0 }] }, ''); const y = M.year(days, t); assert.deepEqual([y.net, y.goods, y.discount, y.start], [111.3, 111.5, .2, '2026-03-05']); assert(M.lacks(days, M.past('2027-02-01')));
-    const say = (year) => message({ date: D3, net: 1, goods: 1, discount: 0, month: t, year }, new Date(2026, 11, 30, 8, 0), false); assert.match(say(y), /ยอดทั้งปี 1 ม\.ค\.–29 ธ\.ค\. 2569\nสุทธิ 111\.30 บาท\n.*\nในระบบเริ่มมียอด 5 มี\.ค\.\n\nดึงข้อมูล/); assert.match(say({ error: 'x' }), /ยอดทั้งปี: ยังดึงไม่ได้\n\nดึง/); assert(!say(undefined).includes('ทั้งปี')); assert(!say({ ...y, start: '2026-01-02' }).includes('เริ่มมี'));
+    const say = (year) => message({ date: D3, net: 1, goods: 1, discount: 0, month: t, year }, new Date(2026, 11, 30, 8, 0), false); assert.match(say(y), /🗓 รวมทั้งปี 2569 \(1 ม\.ค\.–29 ธ\.ค\.\)\n111\.30 บาท\n\(ในระบบเริ่มมียอด 5 มี\.ค\.\)$/); assert.match(say({ error: 'x' }), /รวมทั้งปี: ยังดึงไม่ได้$/); assert(!say(undefined).includes('ทั้งปี')); assert(!say({ ...y, start: '2026-01-02' }).includes('เริ่มมี'));
   });
   await T('ร้านเหนือหักที่วงเวียนเบิก', () => {
     const M = require('../src/month'), { customer } = require('../src/csv'), D3 = '2026-12-29', F = '2026-12-01', t = { from: F, to: D3, net: 1000.5, goods: 1000.5, discount: 0, empty: [] };
@@ -126,8 +126,8 @@ let n = 0; const T = async (name, f) => { await f(); n++; console.log('ok  ' + n
     assert.throws(() => customer(make([row('C-1', '5.00')], ''), F, D3, 'C-1'), /ไม่มียอดรวม/); assert.throws(() => customer(make([row('C-1', '5.00')], '6.00'), F, D3, 'C-1'), /ไม่ตรงยอดรวม/); assert.throws(() => customer(make([], '.00'), D3, D3, 'C-1'), /วันที่/); assert.throws(() => customer(enc('x'), F, D3, 'C-1'), /หัวตาราง/);
     const n = M.north({ from: F, net: 5000.75, rows: [{ date: F, net: 4700.75 }, { date: D3, net: 300 }], take: { day: 100.1, month: 1000.5 } }, D3); assert.deepEqual([n.day.net, n.month.net], [199.9, 4000.25]);
     const at = new Date(2026, 11, 30, 8, 0), { northMessage, label, nkey } = require('../src/auto'), s = { date: D3, net: 100.1, goods: 100.1, discount: 0, month: t };
-    assert.equal(northMessage({ ...n, date: D3 }, at, false), 'ร้านเหนือ\nยอดขายวันอังคารที่ 29 ธ.ค. 2569\nสุทธิ 199.90 บาท\n(ขาย 300.00 − วงเวียนเบิก 100.10)\n\nยอดสะสม 1–29 ธ.ค. 2569\nสุทธิ 4,000.25 บาท\n(ขาย 5,000.75 − วงเวียนเบิก 1,000.50)\n\nดึงข้อมูลเมื่อ 30/12/2569 08:00 น.');
-    assert(!message(s, at, false).includes('ร้าน')); assert.match(message({ ...s, two: true }, at, false), /^ร้านวงเวียน\nยอดขายวัน(?![^]*เหนือ)/); assert.equal(label(nkey(D3)), 'ร้านเหนือ วันอังคารที่ 29 ธ.ค. 2569');
+    assert.equal(northMessage({ ...n, date: D3 }, at, false), '🏬 ร้านเหนือ\nวันอังคารที่ 29 ธ.ค. 2569\n\n💰 ขายวันที่ 29 ธ.ค.\n199.90 บาท\n(หักของที่วงเวียนเบิกไปแล้ว 100.10 บาท)\n\n📅 รวมเดือน ธ.ค. (วันที่ 1–29)\n4,000.25 บาท\n(หักของที่วงเวียนเบิกไปแล้ว 1,000.50 บาท)');
+    assert.match(message(s, at, false), /^🏪 ร้านวงเวียน\nวันอังคาร(?![^]*เหนือ)/); assert.equal(label(nkey(D3)), 'ร้านเหนือ วันอังคารที่ 29 ธ.ค. 2569');
   });
   await T('คิวร้านเหนือแยกจากวงเวียน', async () => {
     const { nkey } = require('../src/auto'), a = mk(), N = nkey(D), ok = async () => ({ ok: true }); a.north = () => true;
@@ -153,7 +153,7 @@ let n = 0; const T = async (name, f) => { await f(); n++; console.log('ok  ' + n
     const f = path.join(os.tmpdir(), 'seven-test.csv'); fs.writeFileSync(f, make([A, B, C], S)); const run = (file) => pull({ day: b, from: a, csv: true, cmd: process.execPath, args: ['-e', `console.log(JSON.stringify({t:'csv',file:${JSON.stringify(file)}}))`] });
     assert.equal((await run(f)).net, 1350); assert.equal((await run(f + 'x')).ok, false); fs.unlinkSync(f);
   });
-  await T('ข้อความ', () => assert.equal(message({ date: D, net: 12345, goods: 12500, discount: 155 }, t(24, 8, 30), false), 'ยอดขายวันพุธที่ 23 ธ.ค. 2569\nสุทธิ 12,345.00 บาท\nก่อนลด 12,500.00 / ส่วนลด 155.00\nดึงข้อมูลเมื่อ 24/12/2569 08:30 น.'));
+  await T('ข้อความ', () => { assert.equal(message({ date: D, net: 12345, goods: 12500, discount: 155 }, t(24, 8, 30), false), '🏪 ร้านวงเวียน\nวันพุธที่ 23 ธ.ค. 2569\n\n💰 ขายวันที่ 23 ธ.ค.\n12,345 บาท'); assert.match(message({ date: D, net: 1.5, goods: 2, discount: .5 }, t(24, 8, 30), true), /ส่งย้อนหลัง[^]*1\.50 บาท$/); });
   await T('ตรวจค่าตั้ง', () => { const c = (o) => checkConfig(cleanConfig({ schema:2, auto:true, owner:O, ...o }), true); assert.equal(c({}), ''); assert.ok(c({ owner: 'abc' })); assert.ok(c({ owner:'C'+'b'.repeat(32) })); assert.ok(c({ from: 600, to: 610 })); assert.ok(c({ owner: '' })); assert.ok(checkConfig(cleanConfig({ auto: true, boss: B }), false)); });
   await T('LINE จำลอง', async () => { let code = 200, got; const s = http.createServer((q, r) => { let b = ''; q.on('data', (d) => (b += d)); q.on('end', () => { got = { url: q.url, h: q.headers, b: JSON.parse(b) }; r.statusCode = code; r.end('{}'); }); }); await new Promise((r) => s.listen(0, '127.0.0.1', r)); const api = 'http://127.0.0.1:' + s.address().port, go = () => push('tok', B, 'ยอด "1"\nสอง', 'k1', { api }); assert.ok((await go()).ok); assert.equal(got.url, '/v2/bot/message/push'); assert.equal(got.h.authorization, 'Bearer tok'); assert.equal(got.h['x-line-retry-key'], 'k1'); assert.equal(got.b.messages[0].text, 'ยอด "1"\nสอง'); for (const [c, o, r] of [[409, true, false], [401, false, false], [400, false, false], [429, false, true], [500, false, true]]) { code = c; const x = await go(); assert.deepEqual([x.ok, x.retry], [o, r]); } s.closeAllConnections(); s.close(); assert.equal((await go()).retry, true); });
   await T('เช็กการเชื่อมต่อ LINE บอกจุดที่ติด', async () => {

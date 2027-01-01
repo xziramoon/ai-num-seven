@@ -30,29 +30,34 @@ function checkConfig(c, hasToken) {
 const recipients = c => idOk(c.owner) ? ['owner'] : [];
 const spanText = (t) => { const [y, m, d] = t.to.split('-').map(Number); return `${d > 1 ? '1–' : ''}${d} ${MONTHS[m - 1]} ${y + 543}`; };
 const signed = (n) => (n > 0 ? '+' : n < 0 ? '-' : '') + money(Math.abs(n));
+// ---------- ข้อความถึงเถ้าแก่: แยกทีละร้าน หัวข้อสั้น ตัวเลขเดียวต่อหัวข้อ สตางค์เป็นศูนย์ไม่ต้องโชว์ ----------
+const baht = (n) => money(n).replace(/\.00$/, '') + ' บาท';
 function indexText(x) { // เทียบกับกันยา 2569 ช่วงวันเดียวกัน
-  if (!x || x.error) return ''; return `\nเทียบ ${spanText(x.base)}\nสุทธิ ${money(x.base.net)} บาท\nส่วนต่าง ${signed(x.diff)} บาท\nดัชนีส่วนต่าง ${signed(x.pct)}%${x.base.empty.length ? '\nเดือนฐานไม่มียอดขายวันที่ ' + x.base.empty.join(', ') : ''}\n`;
+  if (!x || x.error) return ''; const m = MONTHS[Number(x.base.to.slice(5, 7)) - 1], days = Number(x.base.to.slice(8));
+  const way = x.diff > 0 ? ['ขายดีขึ้น', 'มากกว่าเดิม'] : x.diff < 0 ? ['ขายลดลง', 'น้อยกว่าเดิม'] : null;
+  return `\n${x.diff < 0 ? '📉' : '📈'} ดัชนีเทียบเดือน ${m} (วันที่ ${days > 1 ? '1–' : ''}${days})\n${way ? `${way[0]} ${money(Math.abs(x.pct))}%\n${way[1]} ${baht(Math.abs(x.diff))}` : 'ขายเท่าเดิม'}${x.base.empty.length ? `\n(เดือน ${m} ไม่มียอดขายวันที่ ${x.base.empty.join(', ')})` : ''}\n`;
 }
 const dm = (k) => { const [, m, d] = k.split('-').map(Number); return `${d} ${MONTHS[m - 1]}`; };
 const yearSpan = (t) => `${dm(t.from)}–${dm(t.to)} ${Number(t.to.slice(0, 4)) + 543}`;
 const late0 = (t) => t.start > t.from.slice(0, 5) + '01-07'; // ต้นปีไม่มียอดในระบบ ต้องบอก ไม่ให้เข้าใจว่าครบปี
 function yearText(t) {
-  if (!t) return ''; if (t.error) return '\nยอดทั้งปี: ยังดึงไม่ได้\n'; return `\nยอดทั้งปี ${yearSpan(t)}\nสุทธิ ${money(t.net)} บาท\nก่อนลด ${money(t.goods)} / ส่วนลด ${money(t.discount)}${late0(t) ? '\nในระบบเริ่มมียอด ' + dm(t.start) : ''}\n`;
+  if (!t) return ''; if (t.error) return '\n🗓 รวมทั้งปี: ยังดึงไม่ได้\n'; return `\n🗓 รวมทั้งปี ${Number(t.to.slice(0, 4)) + 543} (${dm(t.from)}–${dm(t.to)})\n${baht(t.net)}${late0(t) ? '\n(ในระบบเริ่มมียอด ' + dm(t.start) + ')' : ''}\n`;
 }
-const stamp = (now) => `ดึงข้อมูลเมื่อ ${p2(now.getDate())}/${p2(now.getMonth() + 1)}/${now.getFullYear() + 543} ${p2(now.getHours())}:${p2(now.getMinutes())} น.`;
+const head = (shop, k, late) => `${shop}\n${thai(k)}${late ? ' (ส่งย้อนหลัง)' : ''}\n`;
+const monthHead = (k) => { const d = Number(k.slice(8)); return `📅 รวมเดือน ${MONTHS[Number(k.slice(5, 7)) - 1]} (วันที่ ${d > 1 ? '1–' : ''}${d})`; };
 // ข้อความร้านเหนือ ส่งแยกจากวงเวียน
 function northMessage(n, now, late) {
-  const part = (x) => `สุทธิ ${money(x.net)} บาท\n(ขาย ${money(x.sold)} − วงเวียนเบิก ${money(x.take)})\n`;
-  return `ร้านเหนือ\nยอดขาย${thai(n.date)}${late ? ' (ส่งย้อนหลัง)' : ''}\n${part(n.day)}${n.month.from === n.month.to ? '' : `\nยอดสะสม ${spanText(n.month)}\n${part(n.month)}`}\n${stamp(now)}`;
+  const part = (x) => `${baht(x.net)}\n(หักของที่วงเวียนเบิกไปแล้ว ${baht(x.take)})\n`;
+  return (head('🏬 ร้านเหนือ', n.date, late) + `\n💰 ขายวันที่ ${dm(n.date)}\n${part(n.day)}` + (n.month.from === n.month.to ? '' : `\n${monthHead(n.month.to)}\n${part(n.month)}`)).trimEnd();
 }
 // งานร้านเหนือเก็บแยกด้วยรหัสวัน + N
 const nkey = (k) => k + 'N', isN = (k) => k.endsWith('N'), label = (k) => isN(k) ? 'ร้านเหนือ ' + thai(k.slice(0, -1)) : thai(k);
 function monthText(t) { // ยอดสะสมต้นเดือนถึงเมื่อวาน ถ้าได้ไม่ครบต้องบอกตรงๆ
-  if (!t) return ''; if (t.error) return '\n\nยอดสะสมเดือนนี้: ยังนับไม่ครบ\n';
-  return `\n\nยอดสะสม ${spanText(t)}\nสุทธิ ${money(t.net)} บาท\nก่อนลด ${money(t.goods)} / ส่วนลด ${money(t.discount)}${t.empty.length ? '\nไม่มียอดขายวันที่ ' + t.empty.join(', ') : ''}\n${indexText(t.index)}`;
+  if (!t) return ''; if (t.error) return '\n📅 รวมเดือนนี้: ยังนับไม่ครบ\n';
+  return `\n${monthHead(t.to)}\n${baht(t.net)}${t.empty.length ? '\n(ไม่มียอดขายวันที่ ' + t.empty.join(', ') + ')' : ''}\n${indexText(t.index)}`;
 }
 function message(s, now, late) {
-  return `${s.two ? 'ร้านวงเวียน\n' : ''}ยอดขาย${thai(s.date)}${late ? ' (ส่งย้อนหลัง)' : ''}\nสุทธิ ${money(s.net)} บาท\nก่อนลด ${money(s.goods)} / ส่วนลด ${money(s.discount)}${monthText(s.month)}${s.month ? yearText(s.year) : ''}\n${stamp(now)}`;
+  return (head('🏪 ร้านวงเวียน', s.date, late) + `\n💰 ขายวันที่ ${dm(s.date)}\n${baht(s.net)}\n` + monthText(s.month) + (s.month ? yearText(s.year) : '')).trimEnd();
 }
 
 // Each day owns an immutable recipient and retry key until reviewed.
