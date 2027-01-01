@@ -43,6 +43,11 @@ app.whenReady().then(async()=>{
   if (process.env.SHOT) { await new Promise(r=>setTimeout(r,1500)); require('fs').writeFileSync(process.env.SHOT+'3.png',(await win.webContents.capturePage()).toPNG()); console.log(await run("api.preview().then(x=>x&&x.text)")); }
   await wait("state.history.length===2 && !state.busy && document.querySelector('#history').textContent.includes('ร้านเหนือ') && $('conn').className==='ok'");
   assert(await run("!$('northrow').hidden && !$('northSend').disabled"));
+  // เปลี่ยนเดือนที่เทียบ: ยังไม่เคยดึง ต้องไม่ค้างดัชนีเดิม แล้วเปลี่ยนกลับใช้ยอดที่จำไว้ได้เลย
+  const pick = async (b) => { await run(`$('nav').click(); $('base').value='${b}'; $('settings').requestSubmit()`); await wait(`state.cfg.base==='${b}' && $('settings').hidden && !state.busy`); };
+  await run("$('nav').click()"); assert(await run("$('base').value==='2026-09' && $('base').options.length>=36")); await run("$('back').click()");
+  await pick('2025-02'); assert(await run("$('index').textContent.includes('ก.พ. 2568') && $('index').textContent.includes('ดึงยอดใหม่') && $('north').textContent.includes('ดึงยอดใหม่')")); assert(!(await run("api.previewNorth().then(x=>x.text)")).includes('ดัชนี'));
+  await pick('2026-09'); assert(await run("$('index').textContent.includes('ดัชนีส่วนต่าง') && $('north').textContent.includes('+70.00%')"));
   await run("$('northGo').click()"); await wait("!state.busy && $('say').textContent.includes('ยังไม่ได้ส่ง')"); assert(await run("state.history.length===2 && $('net').textContent.includes('12,345')"));
   await run("$('northSend').click()"); await wait("$('confirmSend').open && $('again').textContent.includes('ร้านเหนือวันนี้เคยส่ง') && !$('text').textContent.includes('วงเวียน\\n')"); await run("$('ok').click()"); await wait("!state.busy && $('say').textContent.includes('ส่งยอดร้านเหนือ')");
   await run("$('send').click()"); // ส่งซ้ำได้ แต่ต้องเตือน

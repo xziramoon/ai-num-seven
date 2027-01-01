@@ -104,12 +104,19 @@ let n = 0; const T = async (name, f) => { await f(); n++; console.log('ok  ' + n
     assert.equal(eng('ฟหกด'), 'asdf'); assert.equal(eng('ๅ/-ภ'), '1234'); assert.equal(eng('ฟิแๅ/-'), 'abc123'); assert.equal(eng('Shop-1/2'), 'Shop-1/2'); assert.equal(eng('ab-ฟ'), 'ab-a'); assert.equal(eng(''), '');
   });
   await T('ดัชนีเทียบกันยา', () => {
-    const M = require('../src/month'), base = {}, p = (n) => String(n).padStart(2, '0'); for (let i = 1; i <= 30; i++) M.add(base, { date: '2026-09-' + p(i), net: 100, goods: 100, discount: 0 });
+    const M = require('../src/month'), g = M.base('2026-09'), base = {}, p = (n) => String(n).padStart(2, '0'); for (let i = 1; i <= 30; i++) M.add(base, { date: '2026-09-' + p(i), net: 100, goods: 100, discount: 0 });
     const t = (to, net) => ({ from: to.slice(0, 8) + '01', to, net, goods: net, discount: 0, empty: [] });
-    let x = M.index(base, t('2026-12-28', 3150)); assert.deepEqual([x.base.to, x.base.net, x.diff, x.pct], ['2026-09-28', 2800, 350, 12.5]);
-    const m = message({ date: '2026-12-28', net: 1, goods: 1, discount: 0, month: { ...t('2026-12-28', 3150), index: x } }, new Date(2026, 11, 29, 8, 0), false); assert.match(m, /📈 ดัชนีเทียบเดือน ก\.ย\. \(วันที่ 1–28\)\nขายดีขึ้น 12\.50%\nมากกว่าเดิม 350 บาท$/); assert.match(message({ date: '2026-12-28', net: 1, goods: 1, discount: 0, month: { ...t('2026-12-28', 2000), index: M.index(base, t('2026-12-28', 2000)) } }, new Date(), false), /📉 .*\nขายลดลง 28\.57%\nน้อยกว่าเดิม 800 บาท$/);
-    x = M.index(base, t('2026-12-31', 2000)); assert.deepEqual([x.base.to, x.pct], ['2026-09-30', -33.33]); assert.equal(M.index(base, t('2027-01-01', 100)).pct, 0); assert.equal(M.index(base, t('2026-09-15', 1)), null);
-    delete base['2026-09-03']; assert(M.index(base, t('2026-12-28', 1)).error); assert.equal(M.index({}, t('2026-12-28', 1)).base, undefined);
+    let x = M.index(base, t('2026-12-28', 3150), g); assert.deepEqual([x.base.to, x.base.net, x.diff, x.pct], ['2026-09-28', 2800, 350, 12.5]);
+    const m = message({ date: '2026-12-28', net: 1, goods: 1, discount: 0, month: { ...t('2026-12-28', 3150), index: x } }, new Date(2026, 11, 29, 8, 0), false); assert.match(m, /📈 ดัชนีเทียบเดือน ก\.ย\. 2569 \(วันที่ 1–28\)\nขายดีขึ้น 12\.50%\nมากกว่าเดิม 350 บาท$/); assert.match(message({ date: '2026-12-28', net: 1, goods: 1, discount: 0, month: { ...t('2026-12-28', 2000), index: M.index(base, t('2026-12-28', 2000), g) } }, new Date(), false), /📉 .*\nขายลดลง 28\.57%\nน้อยกว่าเดิม 800 บาท$/);
+    x = M.index(base, t('2026-12-31', 2000), g); assert.deepEqual([x.base.to, x.pct], ['2026-09-30', -33.33]); assert.equal(M.index(base, t('2027-01-01', 100), g).pct, 0); assert.equal(M.index(base, t('2026-09-15', 1), g), null);
+    delete base['2026-09-03']; assert(M.index(base, t('2026-12-28', 1), g).error); assert.equal(M.index({}, t('2026-12-28', 1), g).base, undefined);
+  });
+  await T('เปลี่ยนเดือนที่ใช้เทียบ', () => {
+    const M = require('../src/month'), { cleanConfig } = require('../src/auto'); assert.deepEqual(['', 'x', '2026-13', '2025-02'].map((b) => cleanConfig({ base: b }).base), ['2026-09', '2026-09', '2026-09', '2025-02']);
+    assert.deepEqual([M.base('2026-12').to, M.base('2026-02').to, M.base('2028-02').to, M.base('2026-01').name], ['2026-12-31', '2026-02-28', '2028-02-29', 'ม.ค. 2569']);
+    assert.deepEqual([M.cut('2026-12-31', M.base('2026-12')), M.cut('2027-01-01', M.base('2026-12')), M.cut('2027-01-31', M.base('2026-02'))], ['', '2026-12-01', '2026-02-28']);
+    const c = M.choices('2027-01-01', '2026-09'); assert.equal(c.length, 36); assert.deepEqual([c[0], c[35][0]], [['2026-12', 'ธ.ค. 2569'], '2024-01']); assert(M.choices('2027-01-01', '2023-05').some(([b]) => b === '2023-05'));
+    const d = {}; M.add(d, { date: '2026-01-01', net: 200, goods: 200, discount: 0 }); const x = M.index(d, { from: '2027-01-01', to: '2027-01-01', net: 250, goods: 250, discount: 0, empty: [] }, M.base('2026-01')); assert.equal(x.pct, 25); assert.match(message({ date: '2027-01-01', net: 250, month: { from: '2027-01-01', to: '2027-01-01', net: 250, empty: [], index: x } }, new Date(), false), /ม\.ค\. 2569 \(วันที่ 1\)/);
   });
   await T('ยอดทั้งปี', () => {
     const M = require('../src/month'), D3 = '2026-12-29', g = M.past(D3); assert.deepEqual(g, { from: '2026-01-01', to: '2026-11-30' }); assert.equal(M.past('2027-01-05'), null); assert.deepEqual(M.past('2028-03-01'), { from: '2028-01-01', to: '2028-02-29' });
@@ -130,11 +137,11 @@ let n = 0; const T = async (name, f) => { await f(); n++; console.log('ok  ' + n
     assert.match(message(s, at, false), /^🏪 ร้านวงเวียน\nวันอังคาร(?![^]*เหนือ)/); assert.equal(label(nkey(D3)), 'ร้านเหนือ วันอังคารที่ 29 ธ.ค. 2569');
   });
   await T('ดัชนีร้านเหนือ หักยอดเบิกทั้งสองเดือน', () => {
-    const M = require('../src/month'), { northMessage } = require('../src/auto'), p = (n) => String(n).padStart(2, '0'), s = { days: {}, take: { '2026-09-28': 800, '2026-09-30': 1000 } };
+    const M = require('../src/month'), g = M.base('2026-09'), { northMessage } = require('../src/auto'), p = (n) => String(n).padStart(2, '0'), s = { days: {}, take: { '2026-09-28': 800, '2026-09-30': 1000 } };
     for (let i = 1; i <= 30; i++) M.add(s.days, { date: '2026-09-' + p(i), net: 100, goods: 100, discount: 0 }); const mk2 = (to, net) => ({ date: to, day: { net: 1, sold: 1, take: 0 }, month: { net, sold: net + 5, take: 5, from: to.slice(0, 8) + '01', to, empty: [] } });
-    assert.deepEqual([M.cut('2026-12-28'), M.cut('2026-12-31'), M.cut('2027-01-01'), M.cut('2026-09-30')], ['2026-09-28', '2026-09-30', '2026-09-01', '']);
-    const n = mk2('2026-12-28', 2500); n.index = M.northIndex(s, n); assert.deepEqual([n.index.base.net, n.index.diff, n.index.pct], [2000, 500, 25]); assert.match(northMessage(n, new Date(), false), /เบิกไปแล้ว 5 บาท\)\n\n📈 ดัชนีเทียบเดือน ก\.ย\. \(วันที่ 1–28\)\nขายดีขึ้น 25\.00%\nมากกว่าเดิม 500 บาท$/);
-    assert(M.northIndex(s, mk2('2026-12-29', 1)).error); assert(M.northIndex({}, mk2('2026-12-28', 1)).error); assert(!northMessage({ ...n, index: { error: 'x' } }, new Date(), false).includes('ดัชนี')); assert.equal(M.northIndex(s, mk2('2026-12-31', 2000)).pct, 0);
+    assert.deepEqual([M.cut('2026-12-28', g), M.cut('2026-12-31', g), M.cut('2027-01-01', g), M.cut('2026-09-30', g)], ['2026-09-28', '2026-09-30', '2026-09-01', '']);
+    const n = mk2('2026-12-28', 2500); n.index = M.northIndex(s, n, g); assert.deepEqual([n.index.base.net, n.index.diff, n.index.pct], [2000, 500, 25]); assert.match(northMessage(n, new Date(), false), /เบิกไปแล้ว 5 บาท\)\n\n📈 ดัชนีเทียบเดือน ก\.ย\. 2569 \(วันที่ 1–28\)\nขายดีขึ้น 25\.00%\nมากกว่าเดิม 500 บาท$/);
+    assert(M.northIndex(s, mk2('2026-12-29', 1), g).error); assert(M.northIndex({}, mk2('2026-12-28', 1), g).error); assert(!northMessage({ ...n, index: { error: 'x' } }, new Date(), false).includes('ดัชนี')); assert.equal(M.northIndex(s, mk2('2026-12-31', 2000), g).pct, 0);
   });
   await T('คิวร้านเหนือแยกจากวงเวียน', async () => {
     const { nkey } = require('../src/auto'), a = mk(), N = nkey(D), ok = async () => ({ ok: true }); a.north = () => true;

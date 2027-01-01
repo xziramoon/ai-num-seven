@@ -59,6 +59,7 @@ function settings(open) {
   $('token').placeholder = state.hasToken ? 'บันทึกไว้แล้ว เว้นว่างเพื่อใช้ค่าเดิม' : 'ใส่ LINE token';
   $('more').open = !state.hasToken;
   $('boot').checked = state.boot;
+  $('base').replaceChildren(...state.bases.map(([v,name]) => new Option(name,v))); $('base').value = c.base;
   const p = state.pos;
   $('posOn').checked = p.on; $('posPass').value = ''; $('posDb').value = p.db; $('posLine').value = p.line;
   $('posPass').placeholder = p.on ? 'บันทึกไว้แล้ว เว้นว่างเพื่อใช้ค่าเดิม' : '';
@@ -93,7 +94,7 @@ $('settings').onsubmit = async e => {
   e.preventDefault();
   const owner = $('owner').value;
   const cfg = {owner, auto:state.cfg.auto && owner === state.cfg.owner,
-    from:$('from').valueAsNumber/60000,to:$('to').valueAsNumber/60000,idle:$('idle').valueAsNumber};
+    from:$('from').valueAsNumber/60000,to:$('to').valueAsNumber/60000,idle:$('idle').valueAsNumber,base:$('base').value};
   const r = await api.save({cfg,boot:$('boot').checked,pos:{on:$('posOn').checked,pass:$('posPass').value,db:$('posDb').value,line:$('posLine').valueAsNumber,code:$('posCode').value,north:$('northOn').checked ? $('northCode').value : '',take:$('northTake').value,northPass:$('northPass').value},token:$('token').value,confirmOwner:$('confirm').checked,confirmSettings:true});
   if (r.error) return say(r.error);
   settings(false);
