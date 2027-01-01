@@ -11,7 +11,8 @@ class Fake : Ui {
   public string at = "main", pass, title = "DB_2 : Sea And Hill POS Version", said; public bool wrong, noBackup; public int row, launches, logins, answers; int gridClicks;
   public override string Stage() { return at == "none" ? "none" : at == "upd" ? "busy" : at == "main" || at == "warn" ? "main" : "login"; } public override void Launch() { launches++; at = "upd"; vals["รหัสผ่าน:"] = ""; vals["รหัสผู้ให้บริการ:"] = vals["กลุ่มข้อมูล:"] = saved; if (single) said = "โปรแกรมเปิดอยู่แล้ว"; } public override string Title() { return title; } public override string User() { return "u"; }
   public int drop, updates; public bool stuck; public override bool BoxClear(string b) { edit = b; vals[b] = ""; return true; } public override void PassKey(char c) { if (drop-- != 1) vals[edit] += c; pass = vals["รหัสผ่าน:"]; } public override int PassLen() { return vals[edit].Length; }
-  const string Cust = "รหัสลูกค้า/ลูกหนี้:"; public bool inTake, noAll, wrongRow; public int takes; int loadClicks;
+  const string Cust = "รหัสลูกค้า/ลูกหนี้:"; public bool inTake, noAll, wrongRow; public int takes, realRow = 12; int loadClicks; public bool noSearch; string found = "", opened = ""; const string Takes = "รายงานสรุปมูลค่าการขาย 12 เดือน แยกตามลูกค้า";
+  public override bool BoxAt(Point q) { if (noSearch || st != "load" || !new Rectangle(362, 156, 596, 20).Contains(q)) return false; edit = "search"; vals[edit] = ""; return true; } public override Rectangle FindIn(string w, string id) { return w == "Load Report" && id == "_gridData" && (st == "load" || opened != "") ? new Rectangle(276, 179, 842, 417) : w == Takes && opened == Takes && id == "_processButton" ? new Rectangle(983, 585, 86, 26) : Rectangle.Empty; } public override string ChildOf(string w) { return opened; }
   // รหัสร้านที่หน้าล็อกอินจำไว้ (saved) และโปรแกรมที่คนขายเปิดอยู่ (shop)
   string edit; public Dictionary<string, string> vals = new Dictionary<string, string> { { "รหัสผ่าน:", "" }, { "รหัสผู้ให้บริการ:", "HOME" }, { "กลุ่มข้อมูล:", "HOME" }, { Cust, "" } }; public string saved = "HOME", northPass = "p@ss|ไทย"; public int fresh, quits; public bool grid, single;
   public override string Value(string b) { return vals[b]; } public override void Fresh() { fresh++; at = "none"; st = "home"; } public bool work, refuse; public int left; public override bool Working() { return work; } public override bool Quit(bool ours) { if (!ours) { left++; if (refuse) return false; } else quits++; at = "none"; st = "home"; return true; }
@@ -19,7 +20,7 @@ class Fake : Ui {
   public override Notice Said() { if (said != null) return new Notice { Title = "x", Text = said }; if (at == "ok") return new Notice { Title = "ยินดีต้อนรับ", Text = "a" }; if (at == "bad") return new Notice { Title = "ผิดพลาด", Text = "รหัสผิด" }; if (at == "warn") return new Notice { Title = "เตือน", Text = "กรุณาสำรองข้อมูลประจำวัน" }; return null; }
   public override void Answer(Notice m, bool no) { answers++; if (at == "ok" && !no) { if (saved == "NORTH" && !grid) { title = "NORTH : Sea And Hill POS Version"; at = "warn"; } else at = "list"; } else if (at == "warn" && no) at = "main"; else if (at == "bad") at = "login"; }
   Rectangle R(string name, string id, string under) {
-    if (name == "4.17.รายงานอื่น ๆ") return st == "menu" ? new Rectangle(162, 418, 203, 22) : Rectangle.Empty; if (id == "_gridData") return st == "load" ? new Rectangle(276, 179, 842, 417) : Rectangle.Empty; if (name != null && name.StartsWith("รายงานสรุปมูลค่า")) return inTake && !wrongRow ? new Rectangle(288, 112, 789, 504) : Rectangle.Empty;
+    if (name == "4.17.รายงานอื่น ๆ") return st == "menu" ? new Rectangle(162, 418, 203, 22) : Rectangle.Empty; if (id == "_gridData") return st == "load" ? new Rectangle(276, 179, 842, 417) : Rectangle.Empty;
     if (id == "textBox" && under == Cust) return st == "dlg" ? new Rectangle(394, 205, 650, 21) : Rectangle.Empty;
     if (id == "textBox") return at == "login" ? new Rectangle(481, under == "รหัสผู้ให้บริการ:" ? 344 : under == "กลุ่มข้อมูล:" ? 366 : 413, 501, 22) : Rectangle.Empty;
     if (id == "_buttonLogin") return at == "login" ? new Rectangle(893, 438, 87, 24) : Rectangle.Empty; if (id == "_gridDatabaseList") return at == "list" ? new Rectangle(384, 467, 598, 184) : Rectangle.Empty;
@@ -27,7 +28,7 @@ class Fake : Ui {
     if (name == "4.ขาย") return new Rectangle(162, 23, 50, 18); if (name == "4.14.รายงานสรุป") return new Rectangle(162, 352, 203, 22); if (name != null && name.StartsWith("4.14.2")) return new Rectangle(365, 376, 316, 22);
     if (st == "dlg" || st == "cal") { if (id == "_processButton") return new Rectangle(983, 585, 86, 26); if (id == "_iconSearch") return new Rectangle(under[0] == 'จ' ? 583 : 963, 183, 18, 21); if (id == "monthCalendar1" && st == "cal") return new Rectangle(346, 232, 200, 162); } return Rectangle.Empty;
   }
-  public override void Open() { opens++; } public override void Reset() { resets++; if (st != "report") st = "home"; } public override bool InFront() { return cover == null || !cover(n); } public override void CloseDialog(string x) { st = "home"; }
+  public override void Open() { opens++; } public override void Reset() { resets++; if (st != "report") st = "home"; } public override bool InFront() { return cover == null || !cover(n); } public override void CloseDialog(string x) { if (x == opened && opened != "") { opened = ""; return; } opened = ""; st = "home"; }
   public override Rectangle Main() { return new Rectangle(0, 0, 1366, 736); } public override Rectangle Find(string a, string b, string c) { return R(a, b, c); }
   public override bool Over(Point q, string name, string id) {
     if (name == "4.14.รายงานสรุป" && (st != "menu" && st != "sub" || fails-- > 0)) return false; if (name != null && name.StartsWith("4.14.2") && st != "sub") return false;
@@ -39,9 +40,9 @@ class Fake : Ui {
   public override void Click() {
     if (at == "login" && p.Y < 436) return; if (at == "login") { logins++; saved = vals["รหัสผู้ให้บริการ:"]; bool same = saved == vals["กลุ่มข้อมูล:"]; at = wrong || !same || pass != (saved == "NORTH" ? northPass : "p@ss|ไทย") ? "bad" : "ok"; return; } if (at == "list") { if (++gridClicks % 2 == 0) { row = (p.Y - 467 - 17) / 17 + 1; title = saved == "NORTH" ? "NORTH : Sea And Hill POS Version" : "DB_" + row + " : Sea And Hill POS Version"; at = noBackup ? "main" : "warn"; } return; }
     if (st == "report" && R("CSV Export", null, null).Contains(p)) { exports++; dlg = mode != 1; return; }
-    if (st == "menu" && p.Y > 415 && p.Y < 442) { st = "load"; loadClicks = 0; return; } if (st == "load") { if (++loadClicks == 2) { inTake = true; takes++; vals[Cust] = ""; st = (p.Y - 179 - 16) / 16.45 >= 16 && (p.Y - 179 - 16) / 16.45 < 17 ? "dlg" : "home"; } return; } if (st == "dlg" && p.Y >= 205 && p.Y < 227 && p.X < 1050) return;
+    if (st == "menu" && p.Y > 415 && p.Y < 442) { st = "load"; loadClicks = 0; vals["search"] = ""; return; } if (st == "load") { if (p.Y < 179) return; if (++loadClicks == 2) { int line = (int)((p.Y - 195) / 16.45) + 1; if (line == (vals["search"] == "4017" ? 1 : realRow) && !wrongRow) { opened = Takes; inTake = true; takes++; vals[Cust] = ""; st = "dlg"; } else { opened = "รายงานอื่น"; } } return; } if (st == "dlg" && p.Y >= 205 && p.Y < 227 && p.X < 1050) return;
     clicks++; if (st == "report" && p.Y < 45) st = "home"; if (st == "home") inTake = false; if (st == "home") st = "menu"; else if (st == "sub") st = "dlg";
-    else if (st == "dlg") { if (p.Y < 210) { pane = p.X < 700 ? "จ" : "ถ"; DateTime d = pane == "จ" ? from : to; shown = new DateTime(d.Year, d.Month, 1); st = "cal"; } else st = "report"; }
+    else if (st == "dlg") { if (p.Y < 210) { pane = p.X < 700 ? "จ" : "ถ"; DateTime d = pane == "จ" ? from : to; shown = new DateTime(d.Year, d.Month, 1); st = "cal"; } else { opened = ""; st = "report"; } }
     else if (st == "cal") { if (p.Y < 267) { shown = shown.AddMonths(p.X < 446 ? -1 : 1); return; } int lead = ((int)shown.DayOfWeek + 6) % 7, col = (int)Math.Round((p.X - 382) / 24.1), row = (int)Math.Round((p.Y - 289.7) / 15); DateTime d = shown.AddDays(row * 7 + col - lead); if (pane == "จ") from = d; else to = d; st = "dlg"; }
   }
   public override Bitmap Grab() { return st == "report" ? new Bitmap(rep) : new Bitmap(1366, 736); }
@@ -104,7 +105,8 @@ class T {
     shop("วงเวียนถามเรื่องงานค้าง ไม่ปิด", f => f.refuse = true, (r, f, h) => r == "OK" && h == "-+" && f.left == 1 && f.quits == 2);
     shop("เปิดฐานอื่นอยู่ ไม่แตะ", f => f.title = "DB_9 : Sea And Hill POS", (r, f, h) => r.StartsWith("NotReady") && f.left == 0 && f.fresh == 0);
     shop("ดึงทุกลูกค้าไม่ได้ กรองเฉพาะวงเวียน", f => f.noAll = true, (r, f, h) => r == "OK" && f.takes == 4 && f.vals["รหัสลูกค้า/ลูกหนี้:"] == "C-1:C-1" && f.saved == "HOME");
-    shop("ลำดับรายงาน 4.17 เปลี่ยน ไม่ใช้", f => f.wrongRow = true, (r, f, h) => r.Contains("4.17") && h == "-+" && f.saved == "HOME");
+    shop("ไม่มีช่องค้นหา นับบรรทัดแทน", f => { f.noSearch = true; f.realRow = 17; }, (r, f, h) => r == "OK" && f.takes == 2);
+    shop("ลำดับรายงาน 4.17 เปลี่ยน ไม่ใช้", f => f.wrongRow = true, (r, f, h) => r.Contains("เปิดได้รายงานอื่น") && f.takes == 0 && h == "-+" && f.saved == "HOME");
     shop("รหัสผ่านคนละตัว", f => f.northPass = "other", (r, f, h) => r == "OK" && f.saved == "HOME");
     shop("ต้องเลือกฐานข้อมูลเอง", f => f.grid = true, (r, f, h) => r == "OK" && f.saved == "HOME");
     shop("เปิดร้านเหนือไม่ได้", f => f.single = true, (r, f, h) => r.StartsWith("NotReady") && h == "" && f.logins == 0 && f.fresh == 3);

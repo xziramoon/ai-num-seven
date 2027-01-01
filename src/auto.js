@@ -39,22 +39,25 @@ const late0 = (t) => t.start > t.from.slice(0, 5) + '01-07'; // ต้นปี�
 function yearText(t) {
   if (!t) return ''; if (t.error) return '\nยอดทั้งปี: ยังดึงไม่ได้\n'; return `\nยอดทั้งปี ${yearSpan(t)}\nสุทธิ ${money(t.net)} บาท\nก่อนลด ${money(t.goods)} / ส่วนลด ${money(t.discount)}${late0(t) ? '\nในระบบเริ่มมียอด ' + dm(t.start) : ''}\n`;
 }
-function northText(s) {
-  const n = s.north; if (!n) return ''; const gap = s.month ? '\n' : '\n\n'; if (n.error) return gap + 'ร้านเหนือ: ยังดึงยอดไม่ได้\n';
+const stamp = (now) => `ดึงข้อมูลเมื่อ ${p2(now.getDate())}/${p2(now.getMonth() + 1)}/${now.getFullYear() + 543} ${p2(now.getHours())}:${p2(now.getMinutes())} น.`;
+// ข้อความร้านเหนือ ส่งแยกจากวงเวียน
+function northMessage(n, now, late) {
   const part = (x) => `สุทธิ ${money(x.net)} บาท\n(ขาย ${money(x.sold)} − วงเวียนเบิก ${money(x.take)})\n`;
-  return `${gap}ร้านเหนือ วันที่ ${dm(s.date)}\n${part(n.day)}${n.month.from === n.month.to ? '' : `\nร้านเหนือ สะสม ${spanText(n.month)}\n${part(n.month)}`}`;
+  return `ร้านเหนือ\nยอดขาย${thai(n.date)}${late ? ' (ส่งย้อนหลัง)' : ''}\n${part(n.day)}${n.month.from === n.month.to ? '' : `\nยอดสะสม ${spanText(n.month)}\n${part(n.month)}`}\n${stamp(now)}`;
 }
+// งานร้านเหนือเก็บแยกด้วยรหัสวัน + N
+const nkey = (k) => k + 'N', isN = (k) => k.endsWith('N'), label = (k) => isN(k) ? 'ร้านเหนือ ' + thai(k.slice(0, -1)) : thai(k);
 function monthText(t) { // ยอดสะสมต้นเดือนถึงเมื่อวาน ถ้าได้ไม่ครบต้องบอกตรงๆ
   if (!t) return ''; if (t.error) return '\n\nยอดสะสมเดือนนี้: ยังนับไม่ครบ\n';
   return `\n\nยอดสะสม ${spanText(t)}\nสุทธิ ${money(t.net)} บาท\nก่อนลด ${money(t.goods)} / ส่วนลด ${money(t.discount)}${t.empty.length ? '\nไม่มียอดขายวันที่ ' + t.empty.join(', ') : ''}\n${indexText(t.index)}`;
 }
 function message(s, now, late) {
-  return `${s.north ? 'ร้านวงเวียน\n' : ''}ยอดขาย${thai(s.date)}${late ? ' (ส่งย้อนหลัง)' : ''}\nสุทธิ ${money(s.net)} บาท\nก่อนลด ${money(s.goods)} / ส่วนลด ${money(s.discount)}${monthText(s.month)}${s.month ? yearText(s.year) : ''}${northText(s)}\nดึงข้อมูลเมื่อ ${p2(now.getDate())}/${p2(now.getMonth() + 1)}/${now.getFullYear() + 543} ${p2(now.getHours())}:${p2(now.getMinutes())} น.`;
+  return `${s.two ? 'ร้านวงเวียน\n' : ''}ยอดขาย${thai(s.date)}${late ? ' (ส่งย้อนหลัง)' : ''}\nสุทธิ ${money(s.net)} บาท\nก่อนลด ${money(s.goods)} / ส่วนลด ${money(s.discount)}${monthText(s.month)}${s.month ? yearText(s.year) : ''}\n${stamp(now)}`;
 }
 
 // Each day owns an immutable recipient and retry key until reviewed.
 class Auto {
-  constructor(cfg, state, save = () => {}) { this.c = cfg; this.s = state && typeof state === 'object' ? state : {}; if (!this.s.days || typeof this.s.days !== 'object') this.s.days = {}; this.save = () => save(this.s); }
+  constructor(cfg, state, save = () => {}) { this.c = cfg; this.s = state && typeof state === 'object' ? state : {}; if (!this.s.days || typeof this.s.days !== 'object') this.s.days = {}; this.save = () => save(this.s); this.north = () => false; } // north() = เปิดดึงร้านเหนือไว้ไหม
   day(k) { return this.s.days[k] || (this.s.days[k] = {}); }
   peek(k) { return this.s.days[k] || {}; }
   pending(now) {
@@ -86,7 +89,12 @@ class Auto {
     const days = pending.filter(k => !this.issue(this.peek(k), now));
     const ready = days.find(k => this.peek(k).msg && !(this.peek(k).job?.wait > +now));
     if (ready && !this.s.pause) return { do:'send', day:ready, why:'' };
+    // ร้านเหนือ: ทำหลังวงเวียนวันนั้นส่งแล้ว เฉพาะเมื่อวาน
+    const nk = nkey(addDays(key(now), -1)), nd = this.peek(nk), nsend = Object.keys(this.s.days).find(k => isN(k) && this.peek(k).msg && !this.issue(this.peek(k), now) && !(this.peek(k).job?.wait > +now));
+    if (nsend && !this.s.pause) return { do:'send', day:nsend, why:'' };
     const go = days.find(k => !this.peek(k).msg && this.tries(k, now) < MAX_TRY && !(this.peek(k).wait > +now));
+    const main = this.peek(nk.slice(0, -1)).done, ngo = !go && this.north() && main && main !== 'nosale' && !nd.done && !nd.skip && !nd.msg && !this.issue(nd, now) && this.tries(nk, now) < MAX_TRY && !(nd.wait > +now);
+    if (ngo) return idleSec < c.idle*60 ? none('รอเครื่องว่าง ' + c.idle + ' นาที (ร้านเหนือ)') : { do:'north', day:nk.slice(0, -1), why:'' };
     if (!go) return none(pending.length ? this.s.pause || 'มีงานค้าง ดูประวัติ' : 'ส่งครบแล้ว รอวันถัดไป');
     if (idleSec < c.idle*60) return none('รอเครื่องว่าง ' + c.idle + ' นาที');
     return { do:'pull', day:go, why:'' };
@@ -145,4 +153,4 @@ class Auto {
   }
   prune(now) { const old = addDays(key(now), -40); for (const k of Object.keys(this.s.days)) if (k < old && (this.peek(k).skip || (this.peek(k).done && this.peek(k).done !== 'nosale'))) delete this.s.days[k]; }
 }
-module.exports = { signed, yearSpan, yearNote: (t) => late0(t) ? ' • เริ่มมียอด ' + dm(t.start) : '', Auto, key, addDays, thai, hm, money, spanText, idOk, message, cleanConfig, checkConfig, recipients };
+module.exports = { northMessage, nkey, isN, label, signed, yearSpan, yearNote: (t) => late0(t) ? ' • เริ่มมียอด ' + dm(t.start) : '', Auto, key, addDays, thai, hm, money, spanText, idOk, message, cleanConfig, checkConfig, recipients };

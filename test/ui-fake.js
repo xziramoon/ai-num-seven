@@ -41,13 +41,13 @@ app.whenReady().then(async()=>{
   assert(await run("$('north').textContent.includes('ร้านเหนือ 26,000.00  สะสม 85,000.00')"));
   assert(await run("$('month').textContent.includes('สะสม') && $('index').textContent.includes('ดัชนีส่วนต่าง') && (new Date(Date.now()-864e5).getMonth()===0 || $('year').textContent.includes('บาท'))"));
   if (process.env.SHOT) { await new Promise(r=>setTimeout(r,1500)); require('fs').writeFileSync(process.env.SHOT+'3.png',(await win.webContents.capturePage()).toPNG()); console.log(await run("api.preview().then(x=>x&&x.text)")); }
-  await wait("state.history.length===1 && !state.busy && $('conn').className==='ok'");
+  await wait("state.history.length===2 && !state.busy && document.querySelector('#history').textContent.includes('ร้านเหนือ') && $('conn').className==='ok'");
   await run("$('send').click()"); // ส่งซ้ำได้ แต่ต้องเตือน
   await wait("$('confirmSend').open && $('again').textContent.includes('เคยส่ง')");
   await run("$('cancel').click(); document.querySelector('#history .del').click()");
   await wait("$('confirmDel').open");
   await run("$('delYes').click()");
-  await wait("state.history.length===0");
+  await wait("state.history.length===1");
   await run("$('auto').click()");
   await wait("state.cfg.auto");
   await run("$('auto').click()");

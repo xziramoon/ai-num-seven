@@ -3,6 +3,14 @@ using System; using System.Drawing; using System.Windows.Forms;
 class Grid : Panel { public Grid() { SetStyle(ControlStyles.StandardClick | ControlStyles.StandardDoubleClick, true); } }
 static class P {
   static Panel Field(Form f, string name, int y, string text, bool secret) { Panel p = new Panel(); p.AccessibleName = name; p.SetBounds(108, y, 501, 22); TextBox t = new TextBox(); t.Name = "textBox"; t.Dock = DockStyle.Fill; t.UseSystemPasswordChar = secret; t.Text = text; p.Controls.Add(t); f.Controls.Add(p); return p; }
+  // 4.17: หน้าเลือกรายงานที่ 4017 ไม่ได้อยู่บรรทัด 17 ต้องใช้ช่องค้นหาถึงจะถูก
+  static void Loader(Form owner) {
+    string[] all = new string[24]; for (int i = 0; i < 24; i++) all[i] = i == 20 ? "4017" : (5000 + i).ToString(); string[] now = all;
+    Form f = new Form(); f.Text = "Load Report"; f.StartPosition = FormStartPosition.CenterParent; f.ClientSize = new Size(877, 470); TextBox t = new TextBox(); t.SetBounds(118, 27, 596, 21); Grid g = new Grid(); g.Name = "_gridData"; g.BackColor = Color.White; g.SetBounds(32, 50, 842, 417); f.Controls.Add(t); f.Controls.Add(g);
+    t.TextChanged += delegate { now = Array.FindAll(all, delegate(string s) { return s.Contains(t.Text); }); };
+    g.MouseDoubleClick += delegate(object s, MouseEventArgs e) { int n = (int)Math.Floor((e.Y - 16) / 16.45); if (n < 0 || n >= now.Length) return; Form c = new Form(); c.Text = now[n] == "4017" ? "รายงานสรุปมูลค่าการขาย 12 เดือน แยกตามลูกค้า" : "รายงาน " + now[n]; c.ClientSize = new Size(789, 480); Button p = new Button(); p.Name = "_processButton"; p.Text = "Process"; p.SetBounds(695, 440, 86, 26); c.Controls.Add(p); c.ShowDialog(f); };
+    f.ShowDialog(owner);
+  }
   [STAThread] static void Main() {
     Application.EnableVisualStyles(); Form up = new Form(); up.Text = "Check for Update"; up.StartPosition = FormStartPosition.CenterScreen; up.ClientSize = new Size(420, 140); Button cl = new Button(); cl.Text = "Close"; cl.SetBounds(340, 110, 72, 22); cl.Click += delegate { up.Close(); }; up.Controls.Add(cl); Application.Run(up); // ค้างจนกว่าจะกด Close
     string memo = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "fakepos-code.txt"), code = System.IO.File.Exists(memo) ? System.IO.File.ReadAllText(memo) : "HOME"; // จำรหัสร้านล่าสุดแบบโปรแกรมจริง
@@ -15,6 +23,6 @@ static class P {
     g.MouseDoubleClick += delegate(object s, MouseEventArgs e) { if (!ok) return; row = (int)Math.Floor((e.Y - 16.7) / 16.65) + 1; f.Close(); };
     Application.Run(f); if (row == 0) return;
     if (MessageBox.Show("กรุณาสำรองข้อมูลประจำวัน ต้องการดูคู่มือการสำรองข้อมูลหรือไม่", "เตือน", MessageBoxButtons.YesNo) != DialogResult.No) return;
-    Form m = new Form(); m.Text = (code == "NORTH" ? code : "DB_" + row) + " : Sea And Hill POS Version : test"; m.WindowState = FormWindowState.Maximized; m.FormClosing += delegate(object s, FormClosingEventArgs e) { if (e.CloseReason == CloseReason.UserClosing) e.Cancel = MessageBox.Show(m, "ต้องการออกจากโปรแกรมหรือไม่", "ยืนยัน", MessageBoxButtons.YesNo) != DialogResult.Yes; }; Application.Run(m);
+    Form m = new Form(); m.Text = (code == "NORTH" ? code : "DB_" + row) + " : Sea And Hill POS Version : test"; m.WindowState = FormWindowState.Maximized; MenuStrip ms = new MenuStrip(); ToolStripMenuItem sell = new ToolStripMenuItem("4.ขาย"); ToolStripMenuItem other = new ToolStripMenuItem("4.17.รายงานอื่น ๆ"); if (Environment.GetEnvironmentVariable("FAKE_MENU") == "1") { sell.DropDownItems.Add(other); ms.Items.Add(sell); m.Controls.Add(ms); } other.Click += delegate { m.BeginInvoke((MethodInvoker)delegate { Loader(m); }); }; m.FormClosing += delegate(object s, FormClosingEventArgs e) { if (e.CloseReason == CloseReason.UserClosing) e.Cancel = MessageBox.Show(m, "ต้องการออกจากโปรแกรมหรือไม่", "ยืนยัน", MessageBoxButtons.YesNo) != DialogResult.Yes; }; Application.Run(m);
   }
 }

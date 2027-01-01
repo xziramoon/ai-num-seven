@@ -125,9 +125,18 @@ let n = 0; const T = async (name, f) => { await f(); n++; console.log('ok  ' + n
     assert.equal(customer(make([row('A-1', '50.25'), row('C-1', '1000.75')], '1051.00'), F, D3, 'c-1'), 1000.75); assert.equal(customer(make([row('A-1', '50.25')], '50.25'), F, D3, 'C-1'), 0);
     assert.throws(() => customer(make([row('C-1', '5.00')], ''), F, D3, 'C-1'), /ไม่มียอดรวม/); assert.throws(() => customer(make([row('C-1', '5.00')], '6.00'), F, D3, 'C-1'), /ไม่ตรงยอดรวม/); assert.throws(() => customer(make([], '.00'), D3, D3, 'C-1'), /วันที่/); assert.throws(() => customer(enc('x'), F, D3, 'C-1'), /หัวตาราง/);
     const n = M.north({ from: F, net: 5000.75, rows: [{ date: F, net: 4700.75 }, { date: D3, net: 300 }], take: { day: 100.1, month: 1000.5 } }, D3); assert.deepEqual([n.day.net, n.month.net], [199.9, 4000.25]);
-    const s = { date: D3, net: 100.1, goods: 100.1, discount: 0, month: t, north: n }, m = message(s, new Date(2026, 11, 30, 8, 0), false);
-    assert.match(m, /^ร้านวงเวียน\nยอดขายวัน/); assert.match(m, /\n\nร้านเหนือ วันที่ 29 ธ\.ค\.\nสุทธิ 199\.90 บาท\n\(ขาย 300\.00 − วงเวียนเบิก 100\.10\)\n\nร้านเหนือ สะสม 1–29 ธ\.ค\. 2569\nสุทธิ 4,000\.25 บาท\n.*\n\nดึงข้อมูล/);
-    assert.match(message({ ...s, north: { error: 'x' } }, new Date(), false), /ร้านเหนือ: ยังดึงยอดไม่ได้\n\nดึง/); assert(!message({ ...s, north: undefined }, new Date(), false).includes('ร้าน'));
+    const at = new Date(2026, 11, 30, 8, 0), { northMessage, label, nkey } = require('../src/auto'), s = { date: D3, net: 100.1, goods: 100.1, discount: 0, month: t };
+    assert.equal(northMessage({ ...n, date: D3 }, at, false), 'ร้านเหนือ\nยอดขายวันอังคารที่ 29 ธ.ค. 2569\nสุทธิ 199.90 บาท\n(ขาย 300.00 − วงเวียนเบิก 100.10)\n\nยอดสะสม 1–29 ธ.ค. 2569\nสุทธิ 4,000.25 บาท\n(ขาย 5,000.75 − วงเวียนเบิก 1,000.50)\n\nดึงข้อมูลเมื่อ 30/12/2569 08:00 น.');
+    assert(!message(s, at, false).includes('ร้าน')); assert.match(message({ ...s, two: true }, at, false), /^ร้านวงเวียน\nยอดขายวัน(?![^]*เหนือ)/); assert.equal(label(nkey(D3)), 'ร้านเหนือ วันอังคารที่ 29 ธ.ค. 2569');
+  });
+  await T('คิวร้านเหนือแยกจากวงเวียน', async () => {
+    const { nkey } = require('../src/auto'), a = mk(), N = nkey(D), ok = async () => ({ ok: true }); a.north = () => true;
+    assert.equal(a.next(t(24, 8, 0), 999, true).do, 'pull'); a.pulled(D, 'm'); await a.send(D, t(24, 8, 1), ok); // วงเวียนก่อนเสมอ
+    assert.deepEqual(a.next(t(24, 8, 2), 999, true), { do: 'north', day: D, why: '' }); assert.equal(a.next(t(24, 8, 2), 10, true).do, 'none');
+    a.pullFailed(N, t(24, 8, 3), 'stop', 'x'); assert.equal(a.next(t(24, 8, 5), 999, true).do, 'none'); assert.equal(a.next(t(24, 8, 14), 999, true).do, 'north'); assert(a.peek(D).done);
+    a.pulled(N, 'n'); assert.deepEqual(a.next(t(24, 8, 15), 0, true), { do: 'send', day: N, why: '' }); await a.send(N, t(24, 8, 15), ok); assert.equal(a.next(t(24, 8, 16), 999, true).do, 'none'); assert.equal(a.manual(N, t(24, 8, 17)), 'sent');
+    const b = mk(); b.pulled(D, 'm'); await b.send(D, t(24, 8, 1), ok); assert.equal(b.next(t(24, 8, 2), 999, true).do, 'none'); // ไม่ได้เปิดร้านเหนือ
+    b.north = () => true; for (let i = 0; i < 3; i++) b.pullFailed(N, t(24, 9, i * 15), 'stop', 'x'); assert.equal(b.next(t(24, 11, 0), 999, true).do, 'none'); b.prune(new Date(2027, 5, 1)); assert(b.peek(N).error);
   });
   await T('ไฟล์ CSV', async () => {
     const { parse } = require('../src/csv'), M = require('../src/month'), fs = require('fs'), os = require('os'), path = require('path');

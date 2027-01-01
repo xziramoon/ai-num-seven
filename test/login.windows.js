@@ -18,5 +18,11 @@ async function go(login, more) { const seen = [], r = await pull({ dir: path.joi
   stop();
   r = await go({ pass: 'ผิด', db: 'DB_4', line: 4 }); assert.equal(r.kind, 'login'); assert.match(r.msg, /ไม่ถูกต้อง/); console.log('ok  login รหัสผิด'); stop();
   r = await go({ pass: 'p@ss|ไทย', db: 'DB_4', line: 1 }); assert.equal(r.kind, 'login'); console.log('ok  login เลือกผิดบรรทัด'); stop();
+  // เมนู 4.17 ของจริงบน Windows: ค้นหา 4017 แล้วเปิดถูกรายงาน ทั้งที่ไม่ได้อยู่บรรทัด 17
+  process.env.FAKE_MENU = '1'; const ps = `Add-Type -Path '${path.join(__dirname, '..', 'pos', 'PosPull.cs')}' -IgnoreWarnings -ReferencedAssemblies System, System.Core, System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes, WindowsBase
+[Console]::OutputEncoding = New-Object Text.UTF8Encoding($false); $b = New-Object PosSales.Bot((New-Object PosSales.Ui), [Action[string]]{ param($s) [Console]::WriteLine($s) })
+$b.Pass = 'p@ss|' + [string][char]0x0E44 + [char]0x0E17 + [char]0x0E22; $b.Db = 'DB_4'; $b.Line = 4; try { [void]$b.Took([datetime]'2027-01-15', [datetime]'2027-01-15', (Join-Path $env:TEMP 'seven-take'), 'C-1') } catch { [Console]::WriteLine('END ' + $_.Exception.Message) }`;
+  const out = execFileSync('powershell.exe', ['-NoProfile', '-STA', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { timeout: 240000, stdio: ['ignore', 'pipe', 'inherit'] }).toString(); console.log(out.replace(/^/gm, '   '));
+  assert(out.includes('ค้นหารายงาน 4017')); assert(out.includes('เปิดถูกรายงานแล้ว')); assert(!out.includes('เปิดได้รายงานอื่น')); delete process.env.FAKE_MENU; stop(); console.log('ok  login 4.17 ค้นหาแล้วเปิดถูกรายงาน');
   r = await go({ pass: '', db: 'DB_4', line: 4 }); assert.equal(r.kind, 'notready'); assert.match(r.msg, /ไม่เจอ Sea/); console.log('ok  login พักไว้ ไม่เปิดเอง');
 })().then(() => process.exit(0), (e) => { console.error('FAIL', e.message); stop(); process.exit(1); });

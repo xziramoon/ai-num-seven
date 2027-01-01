@@ -1,7 +1,7 @@
 'use strict';
 const { app, BrowserWindow, Tray, Menu, ipcMain, powerMonitor, safeStorage, clipboard, shell, nativeImage, Notification, screen } = require('electron');
 const path = require('path'), fs = require('fs'), crypto = require('crypto');
-const { Auto, key, addDays, thai, hm, money, message, spanText, signed, yearSpan, yearNote, cleanConfig, checkConfig, recipients } = require('./auto');
+const { Auto, key, addDays, thai, hm, money, message, northMessage, nkey, label, spanText, signed, yearSpan, yearNote, cleanConfig, checkConfig, recipients } = require('./auto');
 const month = require('./month'), line = require('./line'), store = require('./store'), { pull } = require('./puller'), { createUpdater } = require('./updater'), { eng } = require('./eng');
 const NAME = 'ไอ้หนุ่มเซเว่น', TICK_MS = 10000, FAKE = !app.isPackaged && process.env.SEVEN_FAKE; // FAKE ใช้ตอนทดสอบเท่านั้น
 if (FAKE) app.setPath('userData', fs.mkdtempSync(path.join(app.getPath('temp'), 'seven-fake-')));
@@ -60,7 +60,7 @@ function state() {
     const d = auto.peek(k);
     const issue = auto.issue(d, now);
     const overdue = !d.done && !pending.has(k);
-    return { key:k, day: thai(k), note: issue || (d.done ? (d.job ? 'LINE รับแล้ว' : 'ประวัติเดิม • ตรวจผู้รับ') :
+    return { key:k, day: label(k), note: issue || (d.done ? (d.job ? 'LINE รับแล้ว' : 'ประวัติเดิม • ตรวจผู้รับ') :
       (overdue ? 'เกินช่วงย้อนหลัง • ' : '') + (d.error || 'รอส่ง')), problem: !!(issue || overdue || d.error) };
   });
   return { version:app.getVersion(), update:upd ? upd.state() : {status:'dev'}, cfg:c,
@@ -72,7 +72,7 @@ function state() {
       monthText:!last.month ? '' : last.month.error ? 'ยอดสะสม: '+last.month.error : 'สะสม '+spanText(last.month)+'  '+money(last.month.net)+' บาท'+(last.month.via ? last.month.via === 'csv' ? ' · จาก CSV' : ' · อ่านจากภาพ' : ''),
       indexText:!last.month?.index ? '' : last.month.index.error ? 'ดัชนี: '+last.month.index.error : 'ดัชนีส่วนต่าง '+signed(last.month.index.pct)+'%  เทียบ '+spanText(last.month.index.base)+' '+money(last.month.index.base.net),
       yearText:!last.year ? '' : last.year.error ? 'ยอดทั้งปี: '+last.year.error : 'ทั้งปี '+yearSpan(last.year)+'  '+money(last.year.net)+' บาท'+yearNote(last.year),
-      northText:!last.north ? '' : last.north.error ? 'ร้านเหนือ: '+last.north.error : 'ร้านเหนือ '+money(last.north.day.net)+'  สะสม '+money(last.north.month.net)+' บาท',
+      northText:!north || north.date !== last.date ? '' : north.error ? 'ร้านเหนือ: '+north.error : 'ร้านเหนือ '+money(north.day.net)+'  สะสม '+money(north.month.net)+' บาท',
       available:last.date === yesterday() && !storageFault},
     pos:(c => c ? {on:true, db:c.db, line:c.line, code:c.code || '', north:c.north || '', take:c.take || '', northOwn:fs.existsSync(file('north-pass.bin')), bad:c.bad || '', northBad:c.northBad || ''} : {on:false, db:'', line:'', code:'', north:'', take:'', bad:'', northBad:''})(posCfg()),
     plan:plan.why || 'กำลังจะทำงาน', range:hm(c.from)+'–'+hm(c.to) };
@@ -131,7 +131,7 @@ async function pullDay(day) {
 async function doPull(day) {
   last = preview = null; log('เริ่มดึงยอด ' + day); refresh('work', 'กำลังไปเปิด Sea & Hill'); await barOpen().catch((e) => log('แถบสถานะ: ' + e.message)); if (win && win.isVisible()) win.minimize(); await sleep(400);
   const r = FAKE ? (await sleep(300), (FAKE === 'fail' || (FAKE === 'sequence' && fakePulls++ > 0)) ? { ok: false, kind: 'stop', msg: 'ไม่เจอเมนู 4.14 จึงไม่คลิก', image: '' } : { ok: true, date: day, goods: 12500, discount: 155, net: 12345, image: '' }) : await pullDay(day);
-  if (r.ok) { last = { ...r, at: new Date() }; log('สำเร็จ'); const csv = path.join(results(), 'sales.csv'); try { if (!fs.existsSync(csv)) fs.writeFileSync(csv, '\ufeffdate,run_at,goods,discount,net,image\r\n'); fs.appendFileSync(csv, `${r.date},${key(last.at)} ${last.at.toTimeString().slice(0, 8)},${r.goods.toFixed(2)},${r.discount.toFixed(2)},${r.net.toFixed(2)},${path.basename(r.image || '')}\r\n`); } catch (e) { log('เขียน sales.csv ไม่ได้: ' + e.message); } } else { if (r.kind === 'nosale') r.msg = 'รายงานไม่ครบ ยังยืนยันยอดศูนย์ไม่ได้'; if (r.image) log('ภาพที่อ่านไม่ได้: ' + path.basename(r.image)); log(`หยุด (${r.kind}): ${r.msg}`); }
+  if (r.ok) { last = { ...r, at: new Date(), two: northOn() }; log('สำเร็จ'); const csv = path.join(results(), 'sales.csv'); try { if (!fs.existsSync(csv)) fs.writeFileSync(csv, '\ufeffdate,run_at,goods,discount,net,image\r\n'); fs.appendFileSync(csv, `${r.date},${key(last.at)} ${last.at.toTimeString().slice(0, 8)},${r.goods.toFixed(2)},${r.discount.toFixed(2)},${r.net.toFixed(2)},${path.basename(r.image || '')}\r\n`); } catch (e) { log('เขียน sales.csv ไม่ได้: ' + e.message); } } else { if (r.kind === 'nosale') r.msg = 'รายงานไม่ครบ ยังยืนยันยอดศูนย์ไม่ได้'; if (r.image) log('ภาพที่อ่านไม่ได้: ' + path.basename(r.image)); log(`หยุด (${r.kind}): ${r.msg}`); }
   return r;
 }
 // ยอดสะสมต้นเดือนถึงวันนั้น: เซฟ CSV ทั้งช่วงก่อน ถ้าไม่ได้ค่อยอ่านจากภาพ เฉพาะวันที่ยังไม่มีในสมุด ถ้าพลาดยังส่งยอดเมื่อวานได้ตามปกติ
@@ -184,30 +184,40 @@ async function doIndex(day) {
   }
   last.month.index = month.index(base, last.month); return null;
 }
-// ร้านเหนือ: ทำหลังวงเวียนเสร็จทั้งหมด ล็อกอินคนละรหัสร้าน ไม่ได้ก็ยังส่งยอดวงเวียน
-const doAll = async (day) => await doMonth(day) || doNorth(day);
+// ร้านเหนือ: ทำหลังวงเวียนส่งแล้ว ล็อกอินคนละรหัสร้าน ส่งเป็นข้อความแยก
+let north = null; // ผลร้านเหนือล่าสุด {date, day, month, at} หรือ {date, error}
+const northOn = () => { const c = posCfg(); return !!(c && c.north && !c.bad && !c.northBad); };
 const northOpen = () => fs.existsSync(file('north-open.json')); // หน้าล็อกอินอาจค้างเป็นรหัสร้านเหนือ
 function setHome(ok) { if (ok) { fs.rmSync(file('north-open.json'), { force: true }); log('หน้าล็อกอินกลับเป็นวงเวียนแล้ว'); } else store.write(file('north-open.json'), { at: new Date().toISOString() }); }
-async function doNorth(day) {
-  delete last.north; const c = posCfg(); if (!c || !c.north) return null; if (c.bad || c.northBad) { last.north = { error: 'ล็อกอินไม่ได้ ดูหน้าตั้งค่า' }; return null; }
-  const from = month.first(day), say = (m) => refresh('work', m.startsWith('ร้านเหนือ') ? m : 'ร้านเหนือ: ' + m); log(`ร้านเหนือ ${from} ถึง ${day}`); say('กำลังดึง');
+async function doNorth(day) { // คืน {ok} หรือ {ok:false,kind,msg}
+  const c = posCfg(), from = month.first(day), say = (m) => refresh('work', m.startsWith('ร้านเหนือ') ? m : 'ร้านเหนือ: ' + m); north = null; log(`ร้านเหนือ ${from} ถึง ${day}`); await barOpen().catch((e) => log('แถบสถานะ: ' + e.message)); say('กำลังดึง');
   const r = FAKE ? { ok: true, from, rows: [{ date: day, net: 30000 }], net: 100000, take: { day: 4000, month: 15000 } } : await posPull({ day, from, csv: true, north: true, out: results(), onStage: (m) => { log(m); say(m); }, onHome: setHome });
   if (northOpen()) notify('เช็กก่อนล็อกอิน Sea & Hill', 'หน้าล็อกอินอาจค้างเป็นรหัสร้านเหนือ ต้องเป็น ' + c.code);
-  if (!r.ok) { log('ร้านเหนือไม่ได้: ' + r.msg + (r.image ? ' ภาพ: ' + path.basename(r.image) : '')); last.north = { error: r.msg }; return r.kind === 'user' ? r : null; }
-  last.north = month.north(r, day); log('ร้านเหนือครบ'); return null;
+  if (!r.ok) { log('ร้านเหนือไม่ได้: ' + r.msg + (r.image ? ' ภาพ: ' + path.basename(r.image) : '')); north = { date: day, error: r.msg }; return { ok: false, kind: r.kind, msg: 'ร้านเหนือ: ' + r.msg }; }
+  north = { ...month.north(r, day), date: day, at: new Date() }; log('ร้านเหนือครบ'); return { ok: true };
 }
+// ดึงร้านเหนือแล้วส่ง ใช้ทั้งอัตโนมัติและกดเอง ไม่ส่งซ้ำถ้าวันนั้นส่งไปแล้ว
+async function northJob(day, manual) {
+  const k = nkey(day), r = await doNorth(day), at = new Date();
+  if (!r.ok) { if (!auto.peek(k).done && !auto.peek(k).job) auto.pullFailed(k, at, r.kind, r.msg); if (r.kind !== 'user' && auto.tries(k, at) === 3) notify(NAME, 'ตรวจยอดร้านเหนือในแอป'); refresh(r.kind === 'user' ? 'idle' : 'sad', r.msg); return r; }
+  const how = auto.manual(k, at); if (how === 'sent') { refresh('happy', 'ร้านเหนือได้ยอดแล้ว วันนี้ส่งไปแล้ว ถ้าจะส่งซ้ำกด ส่งเข้า LINE'); return r; } if (how === 'ask') { refresh('sad', 'ร้านเหนือได้ยอดแล้ว แต่งานเดิมอาจส่งถึงแล้ว เช็กใน LINE ก่อน'); return r; }
+  if (how === 'new') { const pause = auto.s.pause; auto.again(k, northMessage(north, at, day < addDays(key(at), -1))); if (!manual && pause) auto.s.pause = pause; } await sendDay(k); return r;
+}
+const northReady = () => last && north && north.date === last.date && !north.error;
+const bothText = () => message(last, last.at, false) + (northReady() ? '\n\n──────────\n\n' + northMessage(north, north.at, false) : '');
 // งานเดียวต่อครั้ง ใครมาทีหลังรอรอบหน้า
 async function exclusive(f) { if (busy) return { error: 'กำลังทำงานอยู่ รอสักครู่' }; busy = true; refresh(); try { return await f(); } catch (e) { log('ผิดพลาด: ' + (e && e.stack || e)); refresh('sad', 'มีปัญหา: ' + (e && e.message)); return { error: String(e && e.message) }; } finally { busy = false; if (bar && live.text) barClose(); refresh(); } }
 
-async function sendDay(day) { refresh('work', 'กำลังส่งเข้า LINE'); const e = await auto.send(day, new Date(), push); log(e ? 'ส่ง LINE ไม่ได้: ' + e : 'ส่ง LINE แล้ว ' + day); if (e) { refresh('sad', 'ส่ง LINE ไม่ได้ ' + e); notify('ส่งยอดเข้า LINE ไม่ได้', e); } else refresh('happy', `ส่งยอด${thai(day)} ให้ ${whoText()} แล้วครับ`); return e; }
+async function sendDay(day) { refresh('work', 'กำลังส่งเข้า LINE'); const e = await auto.send(day, new Date(), push); log(e ? 'ส่ง LINE ไม่ได้: ' + e : 'ส่ง LINE แล้ว ' + label(day)); if (e) { refresh('sad', 'ส่ง LINE ไม่ได้ ' + e); notify('ส่งยอดเข้า LINE ไม่ได้', e); } else refresh('happy', `ส่งยอด${label(day)} ให้ ${whoText()} แล้วครับ`); return e; }
 async function tick() {
   if (storageFault || busy || (upd && upd.installing())) return; const now = new Date(); auto.prune(now); if (locked) { refresh(); return; }
   const p = auto.next(now, powerMonitor.getSystemIdleTime(), hasToken()); if (p.do === 'none') { if (upd) upd.install(false); refresh(); return; }
   await exclusive(async () => {
     if (p.do === 'send') return void await sendDay(p.day);
+    if (p.do === 'north') { if (!await warn(10)) { auto.pullFailed(nkey(p.day), new Date(), 'user', 'มีคนใช้เครื่องอยู่'); return; } return void await northJob(p.day, false); }
     if (!await warn(10)) { auto.pullFailed(p.day, new Date(), 'user', 'มีคนใช้เครื่องอยู่'); return; }
-    let r = await doPull(p.day); if (r.ok) { r = await doAll(p.day) || last; } const at = new Date();
-    if (r.ok) { const newest = addDays(key(at), -1); auto.pulled(p.day, message(r, at, p.day < newest)); refresh('happy', 'ได้ยอดแล้ว กำลังจะส่ง'); setTimeout(tick, 500); return; }
+    let r = await doPull(p.day); if (r.ok) { r = await doMonth(p.day) || last; } const at = new Date();
+    if (r.ok) { const newest = addDays(key(at), -1); auto.pulled(p.day, message(r, at, p.day < newest)); const e = await sendDay(p.day); if (!e && p.day === newest && northOn()) await northJob(p.day, false); return; }
     auto.pullFailed(p.day, at, r.kind, r.msg);
     if (r.kind !== 'user' && auto.tries(p.day, at) === 3) notify(NAME, 'ตรวจรายงาน ' + thai(p.day) + ' ในแอป');
     refresh(r.kind === 'user' ? 'idle' : 'sad', r.msg);
@@ -221,7 +231,7 @@ function ipc() {
     try {
       const day = yesterday();
       const r = await doPull(day);
-      if (r.ok) { const stop = await doAll(day); if (stop) { refresh('sad', stop.msg + ' ยังไม่ได้ส่ง'); return {}; } }
+      if (r.ok) { const stop = await doMonth(day); if (stop) { refresh('sad', stop.msg + ' ยังไม่ได้ส่ง'); return {}; } }
       const d = auto.peek(day);
       if (!r.ok && !d.done && d.job) {
         d.job.hold = 'ดึงใหม่ไม่สำเร็จ พักยอดเดิม ตรวจ LINE ก่อน';
@@ -233,6 +243,7 @@ function ipc() {
       if (how === 'sent') refresh('happy', 'ได้ยอดแล้ว วันนี้ส่งให้ '+whoText()+' ไปแล้ว ถ้าจะส่งซ้ำกด ส่งเข้า LINE');
       else if (how === 'ask') refresh('sad', 'ได้ยอดแล้ว แต่งานเดิมอาจส่งถึงแล้ว เช็กใน LINE ก่อน ถ้าไม่เจอกด ส่งเข้า LINE');
       else { if (how === 'new') auto.again(day, message(last, last.at, false)); await sendDay(day); }
+      if (northOn()) await northJob(day, true);
       return {};
     } finally { show(); }
   }));
@@ -240,23 +251,23 @@ function ipc() {
     try {
       const day = yesterday(), days = month.load(store.read(file('month.json'))); month.clear(days, day); store.write(file('month.json'), { days }); for (const f of ['base.json', 'year.json']) fs.rmSync(file(f), { force: true });
       const r = await doPull(day); if (!r.ok) { refresh('sad', r.msg); return {}; }
-      const stop = await doAll(day); refresh(stop || last.month.error ? 'sad' : 'happy', stop ? stop.msg : last.month.error ? 'นับยอดสะสมไม่ได้ ' + last.month.error : 'นับยอดสะสมใหม่แล้ว ยังไม่ได้ส่ง'); return {};
+      const stop = await doMonth(day); refresh(stop || last.month.error ? 'sad' : 'happy', stop ? stop.msg : last.month.error ? 'นับยอดสะสมไม่ได้ ' + last.month.error : 'นับยอดสะสมใหม่แล้ว ยังไม่ได้ส่ง'); if (!stop && northOn()) { const n = await doNorth(day); refresh(n.ok ? 'happy' : 'sad', n.ok ? 'นับใหม่ครบทั้งสองร้าน ยังไม่ได้ส่ง' : n.msg); } return {};
     } finally { show(); }
   }));
-  on('copy', () => { if (last) clipboard.writeText(message(last, last.at, false)); return {}; });
+  on('copy', () => { if (last) clipboard.writeText(bothText()); return {}; });
   on('preview', () => {
     if (busy || !state().last?.available || !hasToken() || !auto.c.owner) return null;
     const d = auto.peek(last.date);
-    preview = {id:crypto.randomUUID(), text:message(last,last.at,false), to:whoText(),
+    preview = {id:crypto.randomUUID(), text:bothText(), to:whoText(),
       again:d.done ? 'วันนี้เคยส่งแล้ว กดยืนยันจะส่งอีกครั้ง' : d.job || d.msg || d.keys || d.sent ? 'มีงานเดิมของวันนี้ค้างอยู่ อาจเคยส่งถึงแล้ว กดยืนยันจะส่งใหม่' : ''};
     return preview;
   });
   on('send', id => exclusive(async () => {
     if (!preview || preview.id !== id || !state().last?.available || !hasToken()) return {error:'ข้อมูลเปลี่ยน กรุณาตรวจใหม่'};
-    const text = preview.text;
     preview = null;
-    auto.again(last.date, text);
-    return {error:await sendDay(last.date)};
+    auto.again(last.date, message(last, last.at, false)); const error = await sendDay(last.date);
+    if (error || !northReady()) return {error};
+    auto.again(nkey(last.date), northMessage(north, north.at, false)); return {error:await sendDay(nkey(last.date))};
   }));
   on('save', a => {
     if (busy || storageFault) return {error:'ยังบันทึกไม่ได้ กรุณาตรวจสถานะ'};
@@ -324,7 +335,7 @@ else {
     auto = new Auto(cfg, storageFault ? {} : saved, s => {
       try { store.write(file('state.json'),s); }
       catch (e) { storageFault = true; auto.c.auto = false; throw e; }
-    });
+    }); auto.north = northOn;
     fixPos(); ipc(); const fresh = store.read(file('after-update.json')); if (fresh) { fs.rmSync(file('after-update.json'), { force: true }); log('อัปเดตเป็นรุ่น ' + app.getVersion()); }
     createWin(!((process.argv.includes('--tray') || (fresh && fresh.hidden)) && auto.c.auto));
     tray = new Tray(icon().resize({ width: 16, height: 16 })); tray.on('click', show); tray.setContextMenu(Menu.buildFromTemplate([{ label: 'เปิดหน้าต่าง', click: show }, { type: 'separator' }, { label: 'ปิดแอป (หยุดส่งอัตโนมัติ)', click: () => { if (!busy) { quitting = true; app.quit(); } else notify(NAME, 'กำลังทำงานอยู่ รอให้เสร็จก่อนนะครับ'); } }]));

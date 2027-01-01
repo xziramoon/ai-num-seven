@@ -635,6 +635,9 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
     public virtual string Title() { return ""; }
     public virtual string User() { return null; }
     public virtual bool BoxClear(string under) { return false; }
+    public virtual bool BoxAt(Point p) { return false; }
+    public virtual Rectangle FindIn(string window, string id) { return Rectangle.Empty; }
+    public virtual string ChildOf(string window) { return ""; }
     public virtual string Value(string under) { return ""; }
     public virtual void Fresh() { }
     public virtual bool Quit(bool ours) { return true; }
@@ -687,6 +690,11 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
     public virtual string User() { try { AutomationElement e = Field("รหัสผู้ใช้:"); object v; return e == null ? null : e.TryGetCurrentPattern(ValuePattern.Pattern, out v) ? ((ValuePattern)v).Current.Value : e.Current.Name; } catch (ElementNotAvailableException) { return null; } }
     IntPtr Box(string under) { try { AutomationElement e = Field(under); return e != null && e.Current.IsPassword == (under == "รหัสผ่าน:") ? new IntPtr(e.Current.NativeWindowHandle) : IntPtr.Zero; } catch (ElementNotAvailableException) { return IntPtr.Zero; } }
     IntPtr passBox; public virtual bool BoxClear(string under) { passBox = Box(under); if (passBox == IntPtr.Zero) return false; Notice.English(passBox); return Notice.Put(passBox, ""); }
+    // ช่องพิมพ์ที่อยู่ใต้จุดนั้น ล้างให้ว่างแล้วใช้ PassKey พิมพ์ต่อ
+    public virtual bool BoxAt(Point p) { try { AutomationElement e = AutomationElement.FromPoint(new System.Windows.Point(p.X, p.Y)); if (e == null || e.Current.ProcessId != pid || e.Current.ControlType != ControlType.Edit || e.Current.IsPassword || e.Current.NativeWindowHandle == 0) return false; passBox = new IntPtr(e.Current.NativeWindowHandle); Notice.English(passBox); return Notice.Put(passBox, ""); } catch (ElementNotAvailableException) { return false; } }
+    AutomationElement Win(string name) { return root.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.NameProperty, name), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Window))); }
+    public virtual Rectangle FindIn(string window, string id) { try { AutomationElement w = Win(window), e = w == null ? null : w.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, id)); if (e == null) return Rectangle.Empty; System.Windows.Rect r = e.Current.BoundingRectangle; return r.IsEmpty || double.IsInfinity(r.X) ? Rectangle.Empty : new Rectangle((int)r.X, (int)r.Y, (int)r.Width, (int)r.Height); } catch (ElementNotAvailableException) { return Rectangle.Empty; } }
+    public virtual string ChildOf(string window) { try { AutomationElement w = Win(window), c = w == null ? null : w.FindFirst(TreeScope.Children, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Window)); return c == null ? "" : c.Current.Name ?? ""; } catch (ElementNotAvailableException) { return ""; } }
     public virtual void PassKey(char c) { Notice.Key(passBox, c); }
     public virtual int PassLen() { return Notice.Len(passBox); }
     public virtual void FrontLogin() { if (GetForegroundWindow() == main) return; SetForegroundWindow(main); Thread.Sleep(400); if (GetForegroundWindow() == main) return; ShowWindow(main, 6); Thread.Sleep(300); ShowWindow(main, 9); Thread.Sleep(600); }
@@ -773,7 +781,7 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
       }
       if (ReadDate(pane) != want) throw new StopException("เลือกวันที่ในปฏิทินไม่ตรง จึงไม่ประมวลผล");
     }
-    void CloseDialog() { watch = false; if (dialog) try { u.CloseDialog(take ? Takes : "รายงานสรุปยอดขายสินค้า-สรุปตามวันที่"); if (take) { u.Sleep(400); u.CloseDialog("Load Report"); } } catch (Exception) { } dialog = false; }
+    void CloseDialog() { watch = false; if (dialog) try { u.CloseDialog(take ? Takes : "รายงานสรุปยอดขายสินค้า-สรุปตามวันที่"); if (take) { u.Sleep(400); for (int i = 0; i < 3; i++) { string t = u.ChildOf(Loader); if (t == "") break; u.CloseDialog(t); u.Sleep(400); } u.CloseDialog(Loader); } } catch (Exception) { } dialog = false; }
     public Sales Run(DateTime want) { return Run(want, want); }
     public Sales Run(DateTime from, DateTime want) {
       bool again = false, retried = false;
@@ -786,18 +794,25 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
       }
     }
     // ---------- ยอดที่วงเวียนเบิกจากร้านเหนือ: 4.17 รายงานอื่นๆ > รหัส 4017 บรรทัด 17 (Boss อัดไว้ 1 ม.ค. 2570) ----------
-    const string Takes = "รายงานสรุปมูลค่าการขาย 12 เดือน แยกตามลูกค้า"; const int TakeRow = 17; bool take; string who; public string TakeDay, TakeMonth;
+    const string Takes = "รายงานสรุปมูลค่าการขาย 12 เดือน แยกตามลูกค้า"; const int TakeRow = 17; const string TakeCode = "4017", Loader = "Load Report"; bool take, byRow, right; string who; public string TakeDay, TakeMonth;
     void OpenTakes(Rectangle w) {
       string m = "4.17.รายงานอื่น ๆ"; log("เลือกเมนู 4.17"); Press(Locate(m, null, null, new Point(w.X + 275, w.Y + 426), 5000, "เมนู 4.17"), m, null, "เมนู 4.17");
-      dialog = true; Locate(null, "_gridData", null, null, 20000, "หน้าต่างเลือกรายงาน"); Wait(2000); Rectangle g = u.Find(null, "_gridData", null); if (g.Width == 0) throw new StopException("ไม่เจอตารางเลือกรายงาน");
-      Point c = new Point(g.X + Math.Min(338, g.Width / 2), g.Y + 24 + (int)Math.Round(16.45 * (TakeRow - 1))); log("เลือกรายงานแยกตามลูกค้า"); MoveTo(c); Wait(500); if (!u.Over(c, null, "_gridData")) throw new StopException("ตารางเลือกรายงานถูกบังอยู่ จึงไม่คลิก"); Check(); u.Click(); u.Sleep(90); u.Click(); Wait(800);
-      Locate(null, "_processButton", null, null, 20000, "หน้าต่างเลือกวันที่"); if (u.Find(Takes, null, null).Width == 0) throw new StopException("ลำดับรายงานใน 4.17 เปลี่ยนไป เปิดได้รายงานอื่น จึงไม่ใช้");
+      dialog = true; Rectangle g = Rectangle.Empty; for (int i = 0; i < 40 && g.Width == 0; i++) { Wait(500); g = u.FindIn(Loader, "_gridData"); } if (g.Width == 0) throw new StopException("กด 4.17 แล้วหน้าต่างเลือกรายงานไม่ขึ้น"); Wait(2000);
+      int row = TakeRow;
+      if (!byRow) { // พิมพ์รหัสรายงานในช่องค้นหาเหนือตาราง ให้เหลือบรรทัดเดียว ไม่ต้องนับบรรทัด
+        Point q = new Point(g.X + 300, g.Y - 13); MoveTo(q); Wait(300); if (!u.BoxAt(q)) throw new StopException("ไม่เจอช่องค้นหารายงาน"); Check(); u.Click(); Wait(400); log("ค้นหารายงาน " + TakeCode);
+        for (int i = 0; i < TakeCode.Length; i++) { u.PassKey(TakeCode[i]); Wait(200); if (u.PassLen() != i + 1) throw new StopException("พิมพ์ค้นหารายงานไม่ครบ"); } Wait(3000); row = 1;
+      }
+      Point c = new Point(g.X + Math.Min(338, g.Width / 2), g.Y + 24 + (int)Math.Round(16.45 * (row - 1))); log("เปิดรายงานแยกตามลูกค้า"); MoveTo(c); Wait(500); if (!u.Over(c, null, "_gridData")) throw new StopException("ตารางเลือกรายงานถูกบังอยู่ จึงไม่คลิก"); Check(); u.Click(); u.Sleep(90); u.Click(); Wait(800);
+      string title = ""; for (int i = 0; i < 40; i++) { if (u.FindIn(Takes, "_processButton").Width > 0) { log("เปิดถูกรายงานแล้ว"); right = true; return; } title = u.ChildOf(Loader); if (title != "" && title != Takes) break; Wait(500); }
+      LastShot = u.Screenshot(); throw new StopException(title == "" || title == Takes ? "เลือกรายงานใน 4.17 แล้วไม่เปิด" : "เปิดได้รายงานอื่น: " + title);
     }
     // ไม่กรองลูกค้า: ได้ทุกคน จึงรู้แน่ว่าวันที่ไม่มีแถวของวงเวียน = ไม่ได้เบิกจริง · ถ้าดึงแบบนี้ไม่ได้ค่อยกรองเฉพาะรหัสนั้น
-    string Took(DateTime from, DateTime want, string path, string customer) {
+    // ลองตามลำดับ: ค้นหารหัส · นับบรรทัด · ค้นหารหัสแล้วกรองเฉพาะลูกค้านั้น
+    public string Took(DateTime from, DateTime want, string path, string customer) {
       for (int go = 0; ; go++) {
-        who = go == 0 ? null : customer; Csv = path + (go == 0 ? "" : "-one"); LastShot = null; take = true; log("ยอดที่วงเวียนเบิก " + (from == want ? "" : Dates.Pos(from) + " ถึง ") + Dates.Pos(want));
-        try { Run(from, want); return CsvFile; } catch (StopException e) { if (go > 0 || e is UserStop || e is NotReady || e is BadLogin) throw; log("ดึงแบบทุกลูกค้าไม่ได้ (" + e.Message + ") ลองกรองเฉพาะวงเวียน"); } finally { take = false; who = null; }
+        byRow = go == 1; who = go == 2 ? customer : null; Csv = path + (go == 0 ? "" : "-" + (go + 1)); LastShot = null; take = true; right = false; log("ยอดที่วงเวียนเบิก " + (from == want ? "" : Dates.Pos(from) + " ถึง ") + Dates.Pos(want));
+        try { Run(from, want); return CsvFile; } catch (StopException e) { if (go == 2 || e is UserStop || e is NotReady || e is BadLogin) throw; log("ยังไม่ได้ (" + e.Message + ") ลองอีกวิธี"); if (right) go = 1; } finally { take = false; who = null; }
       }
     }
     bool dialog;
