@@ -48,7 +48,7 @@ const monthHead = (k) => { const d = Number(k.slice(8)); return `📅 รวม�
 // ข้อความร้านเหนือ ส่งแยกจากวงเวียน
 function northMessage(n, now, late) {
   const part = (x) => `${baht(x.net)}\n(หักของที่วงเวียนเบิกไปแล้ว ${baht(x.take)})\n`;
-  return (head('🏬 ร้านเหนือ', n.date, late) + `\n💰 ขายวันที่ ${dm(n.date)}\n${part(n.day)}` + (n.month.from === n.month.to ? '' : `\n${monthHead(n.month.to)}\n${part(n.month)}`)).trimEnd();
+  return (head('🏬 ร้านเหนือ', n.date, late) + `\n💰 ขายวันที่ ${dm(n.date)}\n${part(n.day)}` + (n.month.from === n.month.to ? '' : `\n${monthHead(n.month.to)}\n${part(n.month)}`) + indexText(n.index)).trimEnd();
 }
 // งานร้านเหนือเก็บแยกด้วยรหัสวัน + N
 const nkey = (k) => k + 'N', isN = (k) => k.endsWith('N'), label = (k) => isN(k) ? 'ร้านเหนือ ' + thai(k.slice(0, -1)) : thai(k);

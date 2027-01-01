@@ -56,4 +56,12 @@ function north(r, day) {
   const less = (sold, take) => ({ sold, take, net: (sat(sold) - sat(take)) / 100 }), row = r.rows.find((x) => x.date === day);
   return { day: less(row ? row.net : 0, r.take.day), month: { ...less(r.net, r.take.month), from: r.from, to: day, empty: [] } };
 }
-module.exports = { north, past, lacks, parts, year, BASE, index, first, changed, next, add, absorb, total, clear, load, missing };
+// วันสุดท้ายของกันยาที่เอามาเทียบ: วันเดียวกับเมื่อวาน ไม่เกิน 30
+const cut = (day) => day <= BASE.to ? '' : BASE.to.slice(0, 8) + String(Math.min(30, Number(day.slice(8)))).padStart(2, '0');
+// ดัชนีร้านเหนือ: ทั้งสองเดือนหักยอดเบิกแล้ว · s = {days: ยอดขายกันยารายวัน, take: {วันตัด: ยอดเบิกสะสม}}
+function northIndex(s, n) {
+  const c = cut(n.month.to), t = c && total(s.days || {}, c), took = (s.take || {})[c]; if (!c) return null; if (!t || !Number.isFinite(took)) return { error: 'ยังไม่มียอดกันยา' };
+  const b = (sat(t.net) - sat(took)) / 100; if (b <= 0) return { error: 'ยอดกันยาเป็นศูนย์หรือติดลบ' };
+  const diff = (sat(n.month.net) - sat(b)) / 100; return { base: { ...t, net: b, sold: t.net, take: took }, diff, pct: Math.round(diff / b * 10000) / 100 };
+}
+module.exports = { cut, northIndex, north, past, lacks, parts, year, BASE, index, first, changed, next, add, absorb, total, clear, load, missing };

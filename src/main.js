@@ -73,7 +73,7 @@ function state() {
       indexText:!last.month?.index ? '' : last.month.index.error ? 'ดัชนี: '+last.month.index.error : 'ดัชนีส่วนต่าง '+signed(last.month.index.pct)+'%  เทียบ '+spanText(last.month.index.base)+' '+money(last.month.index.base.net),
       yearText:!last.year ? '' : last.year.error ? 'ยอดทั้งปี: '+last.year.error : 'ทั้งปี '+yearSpan(last.year)+'  '+money(last.year.net)+' บาท'+yearNote(last.year),
       available:last.date === yesterday() && !storageFault},
-    northText:!north ? '' : north.error ? 'ร้านเหนือ: '+north.error : 'ร้านเหนือ '+money(north.day.net)+'  สะสม '+money(north.month.net)+' บาท', northReady:!!north && !north.error,
+    northText:!north ? '' : north.error ? 'ร้านเหนือ: '+north.error : 'ร้านเหนือ '+money(north.day.net)+'  สะสม '+money(north.month.net)+' บาท'+(!north.index ? '' : north.index.error ? '  ดัชนี: '+north.index.error : '  ดัชนี '+signed(north.index.pct)+'%'), northReady:!!north && !north.error,
     pos:(c => c ? {on:true, db:c.db, line:c.line, code:c.code || '', north:c.north || '', take:c.take || '', northOwn:fs.existsSync(file('north-pass.bin')), bad:c.bad || '', northBad:c.northBad || ''} : {on:false, db:'', line:'', code:'', north:'', take:'', bad:'', northBad:''})(posCfg()),
     plan:plan.why || 'กำลังจะทำงาน', range:hm(c.from)+'–'+hm(c.to) };
 }
@@ -197,10 +197,14 @@ const northOpen = () => fs.existsSync(file('north-open.json')); // หน้า�
 function setHome(ok) { if (ok) { fs.rmSync(file('north-open.json'), { force: true }); log('หน้าล็อกอินกลับเป็นวงเวียนแล้ว'); } else store.write(file('north-open.json'), { at: new Date().toISOString() }); }
 async function doNorth(day) { // คืน {ok} หรือ {ok:false,kind,msg}
   const c = posCfg(), from = month.first(day), say = (m) => refresh('work', m.startsWith('ร้านเหนือ') ? m : 'ร้านเหนือ: ' + m); north = null; log(`ร้านเหนือ ${from} ถึง ${day}`); await barOpen().catch((e) => log('แถบสถานะ: ' + e.message)); if (win && win.isVisible()) win.minimize(); say('กำลังดึง');
-  const r = FAKE ? { ok: true, from, rows: [{ date: day, net: 30000 }], net: 100000, take: { day: 4000, month: 15000 } } : await posPull({ day, from, csv: true, north: true, out: results(), onStage: (m) => { log(m); say(m); }, onHome: setHome });
+  const raw = store.read(file('north-base.json')) || {}, held = { code: c.north + '|' + c.take, days: month.load(raw), take: raw.take || {} }; if (raw.code !== held.code) { held.days = {}; held.take = {}; }
+  const cut = month.cut(day), base = cut ? { ...month.BASE, cut, sales: month.missing(held.days, month.BASE.to).length > 0, take: !Number.isFinite(held.take[cut]) } : null, need = base && (base.sales || base.take) ? base : null;
+  const r = FAKE ? { ok: true, from, rows: [{ date: day, net: 30000 }], net: 100000, take: { day: 4000, month: 15000 }, base: { error: '', sales: { from: month.BASE.from, to: month.BASE.to, rows: [{ date: month.BASE.from, net: 60000, goods: 60000, discount: 0 }] }, take: 10000 } } : await posPull({ day, from, csv: true, north: true, base: need, out: results(), onStage: (m) => { log(m); say(m); }, onHome: setHome });
   if (northOpen()) notify('เช็กก่อนล็อกอิน Sea & Hill', 'หน้าล็อกอินอาจค้างเป็นรหัสร้านเหนือ ต้องเป็น ' + c.code);
   if (!r.ok) { log('ร้านเหนือไม่ได้: ' + r.msg + (r.image ? ' ภาพ: ' + path.basename(r.image) : '')); north = { date: day, error: r.msg }; return { ok: false, kind: r.kind, msg: 'ร้านเหนือ: ' + r.msg }; }
-  north = { ...month.north(r, day), date: day, at: new Date() }; log('ร้านเหนือครบ'); return { ok: true };
+  north = { ...month.north(r, day), date: day, at: new Date() };
+  if (r.base) { if (r.base.sales) month.absorb(held.days, r.base.sales, ''); if (Number.isFinite(r.base.take)) held.take[cut] = r.base.take; store.write(file('north-base.json'), held); if (r.base.error) log('ดัชนีร้านเหนือไม่ได้: ' + r.base.error); }
+  north.index = month.northIndex(held, north); if (north.index?.error) log('ดัชนีร้านเหนือ: ' + north.index.error); log('ร้านเหนือครบ'); return { ok: true };
 }
 // ดึงร้านเหนือแล้วส่ง ใช้ทั้งอัตโนมัติและกดเอง ไม่ส่งซ้ำถ้าวันนั้นส่งไปแล้ว
 async function northJob(day, manual) {
@@ -264,7 +268,7 @@ function ipc() {
   });
   on('recount', () => exclusive(async () => { // ล้างสมุดเดือนนี้แล้วนับใหม่ ใช้เมื่อมีคนแก้บิลย้อนหลัง
     try {
-      const day = yesterday(), days = month.load(store.read(file('month.json'))); month.clear(days, day); store.write(file('month.json'), { days }); for (const f of ['base.json', 'year.json']) fs.rmSync(file(f), { force: true });
+      const day = yesterday(), days = month.load(store.read(file('month.json'))); month.clear(days, day); store.write(file('month.json'), { days }); for (const f of ['base.json', 'year.json', 'north-base.json']) fs.rmSync(file(f), { force: true });
       const r = await doPull(day); if (!r.ok) { refresh('sad', r.msg); return {}; }
       const stop = await doMonth(day); refresh(stop || last.month.error ? 'sad' : 'happy', stop ? stop.msg : last.month.error ? 'นับยอดสะสมไม่ได้ ' + last.month.error : 'นับยอดสะสมใหม่แล้ว ยังไม่ได้ส่ง'); if (!stop && northOn()) { const n = await doNorth(day); refresh(n.ok ? 'happy' : 'sad', n.ok ? 'นับใหม่ครบทั้งสองร้าน ยังไม่ได้ส่ง' : n.msg); } return {};
     } finally { show(); }

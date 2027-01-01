@@ -820,7 +820,7 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
       }
     }
     // ---------- ยอดที่วงเวียนเบิกจากร้านเหนือ: 4.17 รายงานอื่นๆ > รหัส 4017 บรรทัด 17 (Boss อัดไว้ 1 ม.ค. 2570) ----------
-    const string Takes = "รายงานสรุปมูลค่าการขาย 12 เดือน แยกตามลูกค้า"; const string TakeCode = "4017", Loader = "Load Report"; bool take, right; string who; public string TakeDay, TakeMonth;
+    const string Takes = "รายงานสรุปมูลค่าการขาย 12 เดือน แยกตามลูกค้า"; const string TakeCode = "4017", Loader = "Load Report"; bool take, right; string who; public string TakeDay, TakeMonth, BaseSales, BaseTake; public DateTime? Cut; public bool NeedSales, NeedTake; // Cut = วันสุดท้ายของเดือนฐานที่เอามาเทียบ
     void OpenTakes(Rectangle w) {
       string m = "4.17.รายงานอื่น ๆ"; log("เลือกเมนู 4.17"); Press(Locate(m, null, null, new Point(w.X + 275, w.Y + 426), 5000, "เมนู 4.17"), m, null, "เมนู 4.17");
       dialog = true; Rectangle g = Rectangle.Empty; for (int i = 0; i < 40 && g.Width == 0; i++) { Wait(500); g = u.FindIn(Loader, "_gridData"); } if (g.Width == 0) throw new StopException("กด 4.17 แล้วหน้าต่างเลือกรายงานไม่ขึ้น"); Wait(2000);
@@ -932,7 +932,13 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
         if (!u.Working()) { log("ปิดวงเวียนก่อน"); closed = stay = u.Quit(false); } if (!closed) log("วงเวียนมีงานเปิดค้างอยู่ จึงไม่ปิด เปิดร้านเหนือเป็นหน้าต่างแยก");
       }
       log("ร้านเหนือ: เปิด Sea & Hill"); u.Fresh(); Pass = pass; Db = Code = code; Line = 0; touch = delegate { if (!touched) { touched = true; home(false); } };
-      try { string path = Csv; Run(from, want); string sales = CsvFile; TakeDay = Took(want, want, path + "-take-day", customer); TakeMonth = from == want ? TakeDay : Took(from, want, path + "-take-month", customer); CsvFile = sales; } catch (StopException e) { err = e; } finally { u.Quit(true); }
+      try { string path = Csv; Run(from, want); string sales = CsvFile; TakeDay = Took(want, want, path + "-take-day", customer); TakeMonth = from == want ? TakeDay : Took(from, want, path + "-take-month", customer);
+        if (Cut != null) try { // เดือนฐานของดัชนี: ไม่ได้ก็ยังใช้ยอดหลักต่อได้
+          DateTime b1 = new DateTime(Cut.Value.Year, Cut.Value.Month, 1), b2 = b1.AddMonths(1).AddDays(-1);
+          if (NeedSales) { log("เดือนฐาน: ยอดขาย " + Dates.Pos(b1) + " ถึง " + Dates.Pos(b2)); Csv = path + "-base-sales"; LastShot = null; Run(b1, b2); BaseSales = CsvFile; }
+          if (NeedTake) { log("เดือนฐาน: ยอดเบิก"); BaseTake = Took(b1, Cut.Value, path + "-base-take", customer); }
+        } catch (StopException e) { if (e is UserStop) throw; log("เดือนฐานไม่ได้: " + e.Message); }
+        CsvFile = sales; } catch (StopException e) { err = e; } finally { u.Quit(true); }
       if ((touched || closed) && !(err is UserStop)) {
         Pass = hp; Db = hd; Code = hc; Line = hl; touch = null; Bitmap shot = LastShot; log(stay ? "เปิดวงเวียนกลับมา" : "คืนหน้าล็อกอินเป็นวงเวียน"); bool done = false;
         for (int go = 0; go < 2 && !done; go++) { u.Fresh(); try { Login(); home(true); done = true; } catch (StopException e) { log("คืนไม่สำเร็จ: " + e.Message); if (e is UserStop || e is BadLogin) break; } finally { if (!done || !stay) u.Quit(true); } }
@@ -989,14 +995,15 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
     public static int Run(string from, string day, string dir, bool csv) { return Run(from, day, dir, csv, false); }
     static string B64(string s) { return Encoding.UTF8.GetString(Convert.FromBase64String(s)); }
     public static int Run(string from, string day, string dir, bool csv, bool login) { return Run(from, day, dir, csv, login, false); }
-    public static int Run(string from, string day, string dir, bool csv, bool login, bool north) {
+    public static int Run(string from, string day, string dir, bool csv, bool login, bool north) { return Run(from, day, dir, csv, login, north, "", false, false); }
+    public static int Run(string from, string day, string dir, bool csv, bool login, bool north, string cut, bool needSales, bool needTake) {
       string np = null, nc = null, cust = null; o = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)); o.AutoFlush = true; Bot bot = null;
       try {
         try { SetProcessDPIAware(); } catch (EntryPointNotFoundException) { }
         DateTime f = DateTime.ParseExact(from, "yyyy-MM-dd", CultureInfo.InvariantCulture), d = DateTime.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture); Ui ui = new Ui(); string steps = north ? Path.Combine(Path.GetFullPath(dir), "north-steps") : null; int no = 0; if (steps != null) try { if (Directory.Exists(steps)) Directory.Delete(steps, true); Directory.CreateDirectory(steps); } catch (IOException) { steps = null; } catch (UnauthorizedAccessException) { steps = null; }
         bot = new Bot(ui, delegate(string s) { o.WriteLine("{\"t\":\"stage\",\"msg\":" + Q(s) + "}"); if (steps == null || no > 300) return; try { no++; using (Bitmap b = ui.Screenshot()) b.Save(Path.Combine(steps, no.ToString("000") + ".jpg"), ImageFormat.Jpeg); File.AppendAllText(Path.Combine(steps, "steps.txt"), no.ToString("000") + " " + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + " " + s + "\r\n", Encoding.UTF8); } catch (Exception) { } });
         if (login) { string[] a = (Console.In.ReadLine() ?? "").Split('|'); if (a.Length != 7) throw new StopException("รับข้อมูลล็อกอินไม่ได้"); bot.Pass = a[0] == "" ? null : B64(a[0]); bot.Db = B64(a[1]); bot.Line = int.Parse(a[2], CultureInfo.InvariantCulture); bot.Code = a[3] == "" ? null : B64(a[3]); np = B64(a[4]); nc = B64(a[5]); cust = B64(a[6]); }
-        if (csv) { bot.LoadMs = 150000; bot.Csv = Path.Combine(Path.GetFullPath(dir), (north ? "north-" : "month-") + day + "-" + DateTime.Now.ToString("HHmmss", CultureInfo.InvariantCulture)); if (north) bot.Other(f, d, np, nc, cust, delegate(bool ok) { o.WriteLine("{\"t\":\"home\",\"ok\":" + (ok ? "true" : "false") + "}"); }); else bot.Run(f, d); o.WriteLine("{\"t\":\"csv\",\"file\":" + Q(bot.CsvFile) + (north ? ",\"day\":" + Q(bot.TakeDay) + ",\"month\":" + Q(bot.TakeMonth) : "") + "}"); return 0; }
+        if (csv) { bot.LoadMs = 150000; bot.Csv = Path.Combine(Path.GetFullPath(dir), (north ? "north-" : "month-") + day + "-" + DateTime.Now.ToString("HHmmss", CultureInfo.InvariantCulture)); if (!string.IsNullOrEmpty(cut)) { bot.Cut = DateTime.ParseExact(cut, "yyyy-MM-dd", CultureInfo.InvariantCulture); bot.NeedSales = needSales; bot.NeedTake = needTake; } if (north) bot.Other(f, d, np, nc, cust, delegate(bool ok) { o.WriteLine("{\"t\":\"home\",\"ok\":" + (ok ? "true" : "false") + "}"); }); else bot.Run(f, d); o.WriteLine("{\"t\":\"csv\",\"file\":" + Q(bot.CsvFile) + (north ? ",\"day\":" + Q(bot.TakeDay) + ",\"month\":" + Q(bot.TakeMonth) + ",\"baseSales\":" + Q(bot.BaseSales ?? "") + ",\"baseTake\":" + Q(bot.BaseTake ?? "") : "") + "}"); return 0; }
         Sales r = bot.Run(f, d); bool many = f != d; string png = Save(bot, dir, (many ? "month-" + from + "-" : "sales-") + day, r.Page); StringBuilder rows = new StringBuilder(); foreach (Sales x in r.Rows) rows.Append(rows.Length > 0 ? "," : "").Append("{\"date\":" + Q(x.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) + ",\"goods\":" + M(x.Goods) + ",\"discount\":" + M(x.Discount) + ",\"net\":" + M(x.Net) + "}");
         o.WriteLine("{\"t\":\"ok\",\"date\":" + Q(many ? day : r.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) + ",\"rows\":[" + rows + "],\"goods\":" + M(r.Goods) + ",\"discount\":" + M(r.Discount) + ",\"net\":" + M(r.Net) + ",\"image\":" + Q(png) + "}"); return 0;
       } catch (StopException e) { Fail(e is UserStop ? "user" : e is NotReady ? "notready" : e is NoSale ? "nosale" : e is BadLogin ? "login" : "stop", e.Message, bot, dir, day); return 1; }

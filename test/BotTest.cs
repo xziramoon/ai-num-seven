@@ -5,13 +5,13 @@ class Fake : Ui {
   // หน้าต่างบันทึกจำลอง: mode 0 ปกติ 1 ไม่ขึ้นหน้าต่าง 2 หน้าต่างแปลก 3 ไฟล์แรกยังไม่ครบ 4 กดบันทึกแล้วไม่มีไฟล์ 5 มีข้อความขึ้นหลังเซฟ
   public int mode, saves, exports, dismissed; bool dlg, extra; public string body;
   public override void Watch() { dlg = extra = false; } public override bool SaveReady() { return dlg && mode != 2; } public override bool SaveOther() { return dlg || extra; } public override void Dismiss() { dismissed++; dlg = extra = false; }
-  public override bool SaveAs(string f) { saves++; dlg = false; extra = mode == 5; if (mode != 4) System.IO.File.WriteAllText(f, ((mode == 3 && saves == 1 || mode == 6 && saves < 7 || noAll && inTake && vals[Cust] == "" || noOne && inTake && vals[Cust] != "") ? body.Replace("Grand Total", "") : body).Replace("{d}", Dates.Pos(from) + "  : " + Dates.Pos(to))); return true; }
+  public override bool SaveAs(string f) { saves++; dlg = false; extra = mode == 5; if (mode != 4) System.IO.File.WriteAllText(f, ((mode == 3 && saves == 1 || mode == 6 && saves < 7 || noAll && inTake && vals[Cust] == "" || noOne && inTake && vals[Cust] != "" || failBase && from.Month == 9) ? body.Replace("Grand Total", "") : body).Replace("{d}", Dates.Pos(from) + "  : " + Dates.Pos(to))); return true; }
   public override Bitmap Screenshot() { return new Bitmap(1366, 768); }
   // หน้าล็อกอินจำลอง: logs = none/login/ok/list/warn/main
   public string at = "main", pass, title = "DB_2 : Sea And Hill POS Version", said; public bool wrong, noBackup; public int row, launches, logins, answers; int gridClicks;
   public override string Stage() { return at == "none" ? "none" : at == "upd" ? "busy" : at == "main" || at == "warn" ? "main" : "login"; } public override void Launch() { launches++; at = "upd"; vals["รหัสผ่าน:"] = ""; vals["รหัสผู้ให้บริการ:"] = vals["กลุ่มข้อมูล:"] = saved; if (single) said = "โปรแกรมเปิดอยู่แล้ว"; } public override string Title() { return title; } public override string User() { return "u"; }
   public int drop, updates; public bool stuck; public override bool BoxClear(string b) { edit = b; vals[b] = ""; return true; } public override void PassKey(char c) { if (drop-- != 1) vals[edit] += c; pass = vals["รหัสผ่าน:"]; } public override int PassLen() { return vals[edit].Length; }
-  const string Cust = "รหัสลูกค้า/ลูกหนี้:"; public bool inTake, noAll, noOne, wrongRow; public int takes, realRow = 12; int loadClicks; public bool noSearch, hidden;
+  const string Cust = "รหัสลูกค้า/ลูกหนี้:"; public bool inTake, noAll, noOne, failBase, wrongRow; public int takes, realRow = 12; int loadClicks; public bool noSearch, hidden;
   public override Bitmap Shot(Rectangle r) { Bitmap b = new Bitmap(r.Width, r.Height); using (Graphics g = Graphics.FromImage(b)) g.Clear(Color.White); if (st != "load") return b; int line = vals["search"] == "4017" ? 1 : realRow; if (hidden && line != 1 || wrongRow && hidden) return b; int top = 24 + (int)Math.Round(16.45 * (line - 1)) - 6; for (int y = 0; y < Code4017.Shape.Length; y++) for (int x = 0; x < Code4017.Shape[0].Length; x++) if (Code4017.Shape[y][x] == '#') b.SetPixel(43 + x, top + y, Color.Black); return b; }
   public override bool Type(string s) { foreach (char c in s) if (c >= ' ') vals[edit] += c; return true; }
   string opened = ""; const string Takes = "รายงานสรุปมูลค่าการขาย 12 เดือน แยกตามลูกค้า";
@@ -98,9 +98,10 @@ class T {
       Bot b = new Bot(f, log.Add); b.LoadMs = 6000; b.Pass = "p@ss|ไทย"; b.Db = "DB_" + 2; b.Line = line; try { r = "OK " + b.Run(d.AddDays(-1)).Net; } catch (Exception e) { r = e.GetType().Name + " " + e.Message; }
       bool ok = want(r, f) && !string.Join(" ", log.ToArray()).Contains("p@ss"); if (!ok) bad++; Console.WriteLine((ok ? "ok  " : "FAIL ") + "ล็อกอิน " + name + " | " + r + " | logins " + f.logins + " row " + f.row); if (!ok) Console.WriteLine(string.Join("\n     ", log.ToArray()));
     };
+    bool withBase = false; Bot seen = null;
     Action<string, Action<Fake>, Func<string, Fake, string, bool>> shop = delegate(string name, Action<Fake> set, Func<string, Fake, string, bool> want) {
       DateTime c1 = new DateTime(2026, 12, 1), c2 = new DateTime(2026, 12, 27); Fake f = new Fake { from = c2.AddDays(1), to = c2.AddDays(1), rep = new Bitmap(good), body = "x\r\n : {d} \r\nGrand Total : ,1" }; set(f); List<string> log = new List<string>(); string r, home = "";
-      Bot b = new Bot(f, log.Add); b.LoadMs = 9000; b.Pass = "p@ss|ไทย"; b.Db = "DB_2"; b.Line = 2; b.Code = "HOME"; b.Csv = System.IO.Path.Combine(dir, "north-" + f.GetHashCode()); try { b.Other(c1, c2, f.northPass, "NORTH", "C-1", ok1 => home += ok1 ? "+" : "-"); r = "OK"; } catch (Exception e) { r = e.GetType().Name + " " + e.Message; }
+      Bot b = new Bot(f, log.Add); b.LoadMs = 9000; b.Pass = "p@ss|ไทย"; b.Db = "DB_2"; b.Line = 2; b.Code = "HOME"; b.Csv = System.IO.Path.Combine(dir, "north-" + f.GetHashCode()); seen = b; if (withBase) { b.Cut = new DateTime(2026, 9, 27); b.NeedSales = b.NeedTake = true; } try { b.Other(c1, c2, f.northPass, "NORTH", "C-1", ok1 => home += ok1 ? "+" : "-"); r = "OK"; } catch (Exception e) { r = e.GetType().Name + " " + e.Message; }
       bool ok = want(r, f, home) && (r != "OK" || System.IO.File.Exists(b.CsvFile) && System.IO.File.Exists(b.TakeDay) && System.IO.File.Exists(b.TakeMonth) && !b.CsvFile.Contains("take") && b.TakeDay.Contains("take-day") && b.TakeMonth.Contains("take-month") && f.takes >= 2) && !string.Join(" ", log.ToArray()).Contains("p@ss") && f.quits <= f.fresh && !(f.at == "main" && f.title.StartsWith("NORTH")); if (!ok) bad++; Console.WriteLine((ok ? "ok  " : "FAIL ") + "ร้านเหนือ " + name + " | " + r + " | home " + home + " saved " + f.saved + " fresh " + f.fresh); if (!ok) Console.WriteLine(string.Join("\n     ", log.ToArray()));
     };
     shop("ปกติ คืนหน้าล็อกอินเป็นร้านนี้", f => { }, (r, f, h) => r == "OK" && h == "-+" && f.saved == "HOME" && f.row == 2 && f.fresh == 2 && f.left == 1 && f.quits == 1 && f.at == "main" && f.title.StartsWith("DB_2"));
@@ -113,6 +114,8 @@ class T {
     shop("4017 ไม่อยู่ในจอ ต้องค้นหา", f => f.hidden = true, (r, f, h) => r == "OK" && f.takes == 2);
     shop("ไม่เห็น 4017 เลย ไม่คลิก", f => f.hidden = f.noSearch = true, (r, f, h) => r.Contains("ไม่เห็นรายงาน 4017") && f.takes == 0 && h == "-+" && f.saved == "HOME");
     shop("ลำดับรายงาน 4.17 เปลี่ยน ไม่ใช้", f => f.wrongRow = true, (r, f, h) => r.Contains("เปิดได้รายงานอื่น") && f.takes == 0 && h == "-+" && f.saved == "HOME");
+    withBase = true; shop("ดึงเดือนฐานด้วย", f => { }, (r, f, h) => r == "OK" && f.takes == 3 && seen.BaseSales != null && seen.BaseTake != null && System.IO.File.ReadAllText(seen.BaseSales).Contains("30/09/2569") && System.IO.File.ReadAllText(seen.BaseTake).Contains("27/09/2569") && f.saved == "HOME");
+    shop("เดือนฐานไม่ได้ ยอดหลักยังใช้ได้", f => f.failBase = true, (r, f, h) => r == "OK" && seen.BaseSales == null && h == "-+" && f.saved == "HOME"); withBase = false;
     shop("รหัสผ่านคนละตัว", f => f.northPass = "other", (r, f, h) => r == "OK" && f.saved == "HOME");
     shop("ต้องเลือกฐานข้อมูลเอง", f => f.grid = true, (r, f, h) => r == "OK" && f.saved == "HOME");
     shop("เปิดร้านเหนือไม่ได้", f => f.single = true, (r, f, h) => r.StartsWith("NotReady") && h == "" && f.logins == 0 && f.fresh == 3);

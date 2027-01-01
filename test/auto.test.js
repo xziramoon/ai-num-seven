@@ -129,6 +129,13 @@ let n = 0; const T = async (name, f) => { await f(); n++; console.log('ok  ' + n
     assert.equal(northMessage({ ...n, date: D3 }, at, false), '🏬 ร้านเหนือ\nวันอังคารที่ 29 ธ.ค. 2569\n\n💰 ขายวันที่ 29 ธ.ค.\n199.90 บาท\n(หักของที่วงเวียนเบิกไปแล้ว 100.10 บาท)\n\n📅 รวมเดือน ธ.ค. (วันที่ 1–29)\n4,000.25 บาท\n(หักของที่วงเวียนเบิกไปแล้ว 1,000.50 บาท)');
     assert.match(message(s, at, false), /^🏪 ร้านวงเวียน\nวันอังคาร(?![^]*เหนือ)/); assert.equal(label(nkey(D3)), 'ร้านเหนือ วันอังคารที่ 29 ธ.ค. 2569');
   });
+  await T('ดัชนีร้านเหนือ หักยอดเบิกทั้งสองเดือน', () => {
+    const M = require('../src/month'), { northMessage } = require('../src/auto'), p = (n) => String(n).padStart(2, '0'), s = { days: {}, take: { '2026-09-28': 800, '2026-09-30': 1000 } };
+    for (let i = 1; i <= 30; i++) M.add(s.days, { date: '2026-09-' + p(i), net: 100, goods: 100, discount: 0 }); const mk2 = (to, net) => ({ date: to, day: { net: 1, sold: 1, take: 0 }, month: { net, sold: net + 5, take: 5, from: to.slice(0, 8) + '01', to, empty: [] } });
+    assert.deepEqual([M.cut('2026-12-28'), M.cut('2026-12-31'), M.cut('2027-01-01'), M.cut('2026-09-30')], ['2026-09-28', '2026-09-30', '2026-09-01', '']);
+    const n = mk2('2026-12-28', 2500); n.index = M.northIndex(s, n); assert.deepEqual([n.index.base.net, n.index.diff, n.index.pct], [2000, 500, 25]); assert.match(northMessage(n, new Date(), false), /เบิกไปแล้ว 5 บาท\)\n\n📈 ดัชนีเทียบเดือน ก\.ย\. \(วันที่ 1–28\)\nขายดีขึ้น 25\.00%\nมากกว่าเดิม 500 บาท$/);
+    assert(M.northIndex(s, mk2('2026-12-29', 1)).error); assert(M.northIndex({}, mk2('2026-12-28', 1)).error); assert(!northMessage({ ...n, index: { error: 'x' } }, new Date(), false).includes('ดัชนี')); assert.equal(M.northIndex(s, mk2('2026-12-31', 2000)).pct, 0);
+  });
   await T('คิวร้านเหนือแยกจากวงเวียน', async () => {
     const { nkey } = require('../src/auto'), a = mk(), N = nkey(D), ok = async () => ({ ok: true }); a.north = () => true;
     assert.equal(a.next(t(24, 8, 0), 999, true).do, 'pull'); a.pulled(D, 'm'); await a.send(D, t(24, 8, 1), ok); // วงเวียนก่อนเสมอ
