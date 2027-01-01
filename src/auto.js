@@ -41,8 +41,8 @@ function yearText(t) {
 }
 function northText(s) {
   const n = s.north; if (!n) return ''; const gap = s.month ? '\n' : '\n\n'; if (n.error) return gap + 'ร้านเหนือ: ยังดึงยอดไม่ได้\n';
-  const part = (x) => `วงเวียน ${money(x.here)}\nร้านเหนือ ${money(x.north)}\nส่วนต่าง ${signed(x.net)} บาท\n`;
-  return `${gap}วงเวียน − ร้านเหนือ (ยอดสุทธิ)\nวันที่ ${dm(s.date)}\n${part(n.day)}${n.month ? `\nสะสม ${spanText(n.month)}\n${part(n.month)}` : ''}`;
+  const part = (x) => `สุทธิ ${money(x.net)} บาท\n(ขาย ${money(x.sold)} − วงเวียนเบิก ${money(x.take)})\n`;
+  return `${gap}ร้านเหนือ วันที่ ${dm(s.date)}\n${part(n.day)}${n.month.from === n.month.to ? '' : `\nร้านเหนือ สะสม ${spanText(n.month)}\n${part(n.month)}`}`;
 }
 function monthText(t) { // ยอดสะสมต้นเดือนถึงเมื่อวาน ถ้าได้ไม่ครบต้องบอกตรงๆ
   if (!t) return ''; if (t.error) return '\n\nยอดสะสมเดือนนี้: ยังนับไม่ครบ\n';

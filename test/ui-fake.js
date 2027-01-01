@@ -30,7 +30,7 @@ app.whenReady().then(async()=>{
   await run("$('nav').click()"); assert(await run("$('posPass').value==='' && !$('posPass').required && $('posOn').checked"));
   if (process.env.SHOT) { await new Promise(r=>setTimeout(r,400)); require('fs').writeFileSync(process.env.SHOT,(await win.webContents.capturePage()).toPNG()); }
   await run("$('northOn').click()"); assert(await run("!$('northBox').hidden && $('northCode').required && $('posCode').required"));
-  await run("$('posCode').value='HOME'; $('northCode').value='home'; $('settings').requestSubmit()"); await wait("$('say').textContent.includes('ซ้ำ')");
+  await run("$('posCode').value='HOME'; $('northCode').value='home'; $('northTake').value='C-1'; $('settings').requestSubmit()"); await wait("$('say').textContent.includes('ซ้ำ')");
   await run("$('northCode').value='NORTH'; $('northPass').value='secret2'; $('settings').scrollTop=999");
   if (process.env.SHOT) { await new Promise(r=>setTimeout(r,400)); require('fs').writeFileSync(process.env.SHOT+'4.png',(await win.webContents.capturePage()).toPNG()); }
   await run("$('settings').requestSubmit()"); await wait("state.pos.north==='NORTH' && state.pos.northOwn && $('settings').hidden"); assert(!(await run("JSON.stringify(state)")).includes('secret2'));
@@ -38,7 +38,7 @@ app.whenReady().then(async()=>{
   await wait("$('friendBox').open && document.querySelector('#qr path')");
   await run("$('friendOk').click(); $('pull').click()");
   await wait("!$('send').disabled && $('net').textContent.includes('12,345')");
-  assert(await run("$('north').textContent.includes('วงเวียน − เหนือ -17,655.00')"));
+  assert(await run("$('north').textContent.includes('ร้านเหนือ 26,000.00  สะสม 85,000.00')"));
   assert(await run("$('month').textContent.includes('สะสม') && $('index').textContent.includes('ดัชนีส่วนต่าง') && (new Date(Date.now()-864e5).getMonth()===0 || $('year').textContent.includes('บาท'))"));
   if (process.env.SHOT) { await new Promise(r=>setTimeout(r,1500)); require('fs').writeFileSync(process.env.SHOT+'3.png',(await win.webContents.capturePage()).toPNG()); console.log(await run("api.preview().then(x=>x&&x.text)")); }
   await wait("state.history.length===1 && !state.busy && $('conn').className==='ok'");

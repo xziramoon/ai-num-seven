@@ -27,4 +27,19 @@ function parse(buf, from, to) {
   const out = (v) => ({ goods: v[0] / 100, discount: v[1] / 100, net: v[8] / 100 });
   return { ok: true, date: to, from, to, rows: rows.map((r) => ({ date: r.d, ...out(r.v) })), ...out(total) };
 }
-module.exports = { parse };
+// รายงาน 4017 มูลค่าการขาย 12 เดือน แยกตามลูกค้า: คืนยอดรวมของลูกค้ารหัสนั้น ไม่มีแถว = ไม่ได้เบิก (ต้องมี Grand Total ยืนยันว่าไฟล์ครบ)
+function customer(buf, from, to, code) {
+  const text = new TextDecoder(buf[0] === 0xef && buf[1] === 0xbb ? 'utf-8' : 'windows-874').decode(buf), lines = text.split(/\r?\n/), bad = (m) => { throw new Error(m); };
+  const at = lines.findIndex((l) => { const c = cells(l); return c.includes('ม.ค.') && c.includes('ธ.ค.') && c.includes('รวมมูลค่า'); }); if (at < 0) bad('หัวตารางยอดเบิกไม่เหมือนที่รู้จัก');
+  const head = cells(lines[at]), first = head.indexOf('ม.ค.'), last = head.indexOf('รวมมูลค่า'); if (last - first !== 12) bad('หัวตารางยอดเบิกไม่เหมือนที่รู้จัก');
+  const span = (lines.slice(0, at).find((l) => (l.match(/\d{1,2}\/\d{1,2}\/\d{4}/g) || []).length >= 2) || '').match(/\d{1,2}\/\d{1,2}\/\d{4}/g) || []; if (date(span[0] || '') !== from || date(span[1] || '') !== to) bad('วันที่ในไฟล์ยอดเบิกไม่ตรง');
+  const top = new Set(lines.slice(0, at + 1).filter((l) => l.trim())); let sum = 0, total = null, got = 0, hit = 0;
+  for (const l of lines.slice(at + 1)) {
+    if (!l.trim() || top.has(l)) continue; const c = cells(l); if (total !== null) bad('มีข้อมูลต่อท้ายยอดรวมในไฟล์ยอดเบิก'); if (c.length <= last) bad('แถวในไฟล์ยอดเบิกไม่ครบ');
+    const v = satang(c[last]), months = c.slice(first, last).reduce((s, x) => s + satang(x), 0); if (months !== v) bad('ยอดเบิกรายเดือนรวมแล้วไม่ตรง');
+    if (c.slice(0, first).some((x) => /^Grand Total/i.test(x))) { total = v; continue; }
+    sum += v; if (c[0].toUpperCase() === code.toUpperCase()) { got += v; hit++; }
+  }
+  if (total === null) bad('ไฟล์ยอดเบิกไม่มียอดรวม'); if (sum !== total) bad('ยอดเบิกรวมแล้วไม่ตรงยอดรวม'); if (hit > 1) bad('รหัสลูกค้าซ้ำในไฟล์ยอดเบิก'); return got / 100;
+}
+module.exports = { parse, customer };

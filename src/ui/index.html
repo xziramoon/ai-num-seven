@@ -47,9 +47,10 @@
 <div class="grid"><label>ชื่อฐานข้อมูล<input id="posDb" maxlength="60" autocomplete="off" placeholder="ดูที่มุมซ้ายบนของโปรแกรม"></label>
 <label>อยู่บรรทัดที่<input id="posLine" type="number" min="1" max="10"></label></div>
 <label>รหัสร้านวงเวียน<input id="posCode" maxlength="40" autocomplete="off" placeholder="ช่อง รหัสผู้ให้บริการ ในหน้าล็อกอิน"></label>
-<label class="ck"><input id="northOn" type="checkbox"> ดึงยอดร้านเหนือมาเทียบด้วย</label>
+<label class="ck"><input id="northOn" type="checkbox"> ดึงยอดร้านเหนือด้วย (หักที่วงเวียนเบิก)</label>
 <div id="northBox" hidden><p id="northNote"></p><div class="grid"><label>รหัสร้านเหนือ<input id="northCode" maxlength="40" autocomplete="off"></label>
-<label>รหัสผ่านร้านเหนือ<input id="northPass" type="password" autocomplete="off" maxlength="100"></label></div></div></div>
+<label>รหัสผ่านร้านเหนือ<input id="northPass" type="password" autocomplete="off" maxlength="100"></label></div>
+<label>รหัสลูกค้าที่วงเวียนใช้เบิก<input id="northTake" maxlength="40" autocomplete="off" placeholder="รหัสในช่อง รหัสลูกค้า/ลูกหนี้"></label></div></div>
 <details id="more"><summary>ขั้นสูง • LINE และเวลาทำงาน</summary>
 <label>LINE Channel access token<input type="password" autocomplete="off" id="token"></label>
 <div class="grid"><label>เริ่มได้ตั้งแต่<input type="time" id="from" required></label>

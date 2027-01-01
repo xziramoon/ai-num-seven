@@ -773,7 +773,7 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
       }
       if (ReadDate(pane) != want) throw new StopException("เลือกวันที่ในปฏิทินไม่ตรง จึงไม่ประมวลผล");
     }
-    void CloseDialog() { watch = false; if (dialog) try { u.CloseDialog("รายงานสรุปยอดขายสินค้า-สรุปตามวันที่"); } catch (Exception) { } dialog = false; }
+    void CloseDialog() { watch = false; if (dialog) try { u.CloseDialog(take ? Takes : "รายงานสรุปยอดขายสินค้า-สรุปตามวันที่"); if (take) { u.Sleep(400); u.CloseDialog("Load Report"); } } catch (Exception) { } dialog = false; }
     public Sales Run(DateTime want) { return Run(want, want); }
     public Sales Run(DateTime from, DateTime want) {
       bool again = false, retried = false;
@@ -785,17 +785,35 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
         again = true;
       }
     }
+    // ---------- ยอดที่วงเวียนเบิกจากร้านเหนือ: 4.17 รายงานอื่นๆ > รหัส 4017 บรรทัด 17 (Boss อัดไว้ 1 ม.ค. 2570) ----------
+    const string Takes = "รายงานสรุปมูลค่าการขาย 12 เดือน แยกตามลูกค้า"; const int TakeRow = 17; bool take; string who; public string TakeDay, TakeMonth;
+    void OpenTakes(Rectangle w) {
+      string m = "4.17.รายงานอื่น ๆ"; log("เลือกเมนู 4.17"); Press(Locate(m, null, null, new Point(w.X + 275, w.Y + 426), 5000, "เมนู 4.17"), m, null, "เมนู 4.17");
+      dialog = true; Locate(null, "_gridData", null, null, 20000, "หน้าต่างเลือกรายงาน"); Wait(2000); Rectangle g = u.Find(null, "_gridData", null); if (g.Width == 0) throw new StopException("ไม่เจอตารางเลือกรายงาน");
+      Point c = new Point(g.X + Math.Min(338, g.Width / 2), g.Y + 24 + (int)Math.Round(16.45 * (TakeRow - 1))); log("เลือกรายงานแยกตามลูกค้า"); MoveTo(c); Wait(500); if (!u.Over(c, null, "_gridData")) throw new StopException("ตารางเลือกรายงานถูกบังอยู่ จึงไม่คลิก"); Check(); u.Click(); u.Sleep(90); u.Click(); Wait(800);
+      Locate(null, "_processButton", null, null, 20000, "หน้าต่างเลือกวันที่"); if (u.Find(Takes, null, null).Width == 0) throw new StopException("ลำดับรายงานใน 4.17 เปลี่ยนไป เปิดได้รายงานอื่น จึงไม่ใช้");
+    }
+    // ไม่กรองลูกค้า: ได้ทุกคน จึงรู้แน่ว่าวันที่ไม่มีแถวของวงเวียน = ไม่ได้เบิกจริง · ถ้าดึงแบบนี้ไม่ได้ค่อยกรองเฉพาะรหัสนั้น
+    string Took(DateTime from, DateTime want, string path, string customer) {
+      for (int go = 0; ; go++) {
+        who = go == 0 ? null : customer; Csv = path + (go == 0 ? "" : "-one"); LastShot = null; take = true; log("ยอดที่วงเวียนเบิก " + (from == want ? "" : Dates.Pos(from) + " ถึง ") + Dates.Pos(want));
+        try { Run(from, want); return CsvFile; } catch (StopException e) { if (go > 0 || e is UserStop || e is NotReady || e is BadLogin) throw; log("ดึงแบบทุกลูกค้าไม่ได้ (" + e.Message + ") ลองกรองเฉพาะวงเวียน"); } finally { take = false; who = null; }
+      }
+    }
     bool dialog;
     Sales Go(DateTime from, DateTime want, bool again) {
       if (Pass != null) Login(); log("เปิดหน้าต่าง Sea & Hill"); u.Open();
       if (!string.IsNullOrEmpty(Db) && !IsDb()) throw new NotReady("Sea & Hill เปิดฐานข้อมูลอื่นอยู่ ไม่ใช่ " + Db + " ให้เปิดใหม่ หรือแก้ชื่อในหน้าตั้งค่า"); if (again) u.Reset(); Rectangle w = u.Main(); put = u.Pos(); u.Typed(true); watch = true;
       Func<int, int, Point?> at = delegate(int x, int y) { return new Point(w.X + x, w.Y + y); };
       log("เปิดเมนู 4.ขาย"); Press(Locate("4.ขาย", null, null, at(187, 32), 5000, "เมนู 4.ขาย"), "4.ขาย", null, "เมนู 4.ขาย");
+      if (take) OpenTakes(w); else {
       Point s = Locate("4.14.รายงานสรุป", null, null, at(263, 363), 5000, "เมนู 4.14"); MoveTo(s); Wait(700); // ชี้ค้างให้เมนูย่อยเปิดเอง
       log("เลือกรายงาน 4.14.2"); Point r = Locate(Report, null, null, at(523, 387), 8000, "รายงาน 4.14.2"); Press(r, Report, null, "รายงาน 4.14.2");
       dialog = true; Locate(null, "_processButton", null, null, 20000, "หน้าต่างเลือกวันที่");
+      }
       bool many = from != want; log("ตั้งวันที่ " + (many ? Dates.Pos(from) + " ถึง " : "") + Dates.Pos(want)); SetDate("จากวันที่:", from); SetDate("ถึงวันที่:", want);
       if (ReadDate("จากวันที่:") != from || ReadDate("ถึงวันที่:") != want) throw new StopException("วันที่ไม่ตรง จึงไม่ประมวลผล");
+      if (who != null) Fill("รหัสลูกค้า/ลูกหนี้:", who + ":" + who);
       log("กด Process"); Press(Locate(null, "_processButton", null, null, 5000, "ปุ่ม Process"), null, "_processButton", "ปุ่ม Process", true); dialog = false; // กดแล้วไม่ต้องใช้เมาส์อีก
       MoveTo(new Point(w.Right - 4, w.Bottom - 60)); watch = false; log("รอรายงาน ขยับเมาส์ได้"); if (Csv != null) { Export(w, from, want); return null; } Sales last = null; string why = ""; bool none = false; int blur = 0;
       for (int t = 0; t < LoadMs; t += 1500) { // ต้องอ่านได้เหมือนกัน 2 ครั้งติดกัน และวันที่ในรายงานต้องตรง
@@ -845,23 +863,25 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
       LastShot = u.Screenshot(); return "กดบันทึกแล้วไม่เจอไฟล์ CSV";
     }
     static string Text(string path) { try { if (!File.Exists(path)) return null; using (FileStream f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (StreamReader r = new StreamReader(f, Encoding.GetEncoding(28591))) { string s = r.ReadToEnd(); return s == "" ? null : s; } } catch (IOException) { return null; } catch (UnauthorizedAccessException) { return null; } }
-    bool Is(string under) { return string.Equals((u.Value(under) ?? "").Trim(), Code, StringComparison.OrdinalIgnoreCase); }
-    void Fill(string under) { // ช่องรหัสร้าน: ตรงอยู่แล้วไม่แตะ ไม่ตรงพิมพ์ใหม่ช้าๆ แล้วอ่านกลับมาเทียบ
-      if (Is(under)) return; log("พิมพ์" + under.TrimEnd(':')); Press(Locate(null, "textBox", under, null, 5000, "ช่อง" + under), null, "textBox", "ช่อง" + under);
-      for (int go = 0; go < 2; go++) { if (!u.BoxClear(under)) break; Wait(400); foreach (char c in Code) { u.PassKey(c); Wait(KeyMs / 2); } Wait(300); if (Is(under)) return; } throw new NotReady("พิมพ์" + under.TrimEnd(':') + "ไม่สำเร็จ");
+    bool Is(string under) { return Is(under, Code); }
+    bool Is(string under, string s) { return string.Equals((u.Value(under) ?? "").Trim(), s, StringComparison.OrdinalIgnoreCase); }
+    void Fill(string under) { Fill(under, Code); }
+    void Fill(string under, string s) { // ช่องรหัสร้าน: ตรงอยู่แล้วไม่แตะ ไม่ตรงพิมพ์ใหม่ช้าๆ แล้วอ่านกลับมาเทียบ
+      if (Is(under, s)) return; log("พิมพ์" + under.TrimEnd(':')); Press(Locate(null, "textBox", under, null, 5000, "ช่อง" + under), null, "textBox", "ช่อง" + under);
+      for (int go = 0; go < 2; go++) { if (!u.BoxClear(under)) break; Wait(400); foreach (char c in s) { u.PassKey(c); Wait(KeyMs / 2); } Wait(300); if (Is(under, s)) return; } throw new NotReady("พิมพ์" + under.TrimEnd(':') + "ไม่สำเร็จ");
     }
     // ---------- ร้านเหนือ: ปิดร้านนี้ก่อน (มีงานค้างไม่ปิด เปิดหน้าต่างแยกแทน) ดึง CSV ร้านเหนือแล้วปิด จากนั้นเปิดร้านนี้กลับมาให้พร้อมขาย ----------
     // home(false) = หน้าล็อกอินอาจค้างเป็นร้านเหนือ · home(true) = คืนค่าแล้ว
-    public void Other(DateTime from, DateTime want, string pass, string code, Action<bool> home) {
+    public void Other(DateTime from, DateTime want, string pass, string code, string customer, Action<bool> home) {
       string hp = Pass, hd = Db, hc = Code; int hl = Line; bool touched = false; StopException err = null;
-      if (string.IsNullOrEmpty(hp) || string.IsNullOrEmpty(hc) || string.IsNullOrEmpty(code)) throw new StopException("ตั้งรหัสร้านไม่ครบ"); if (string.Equals(hc, code, StringComparison.OrdinalIgnoreCase)) throw new StopException("รหัสร้านเหนือซ้ำกับร้านนี้");
+      if (string.IsNullOrEmpty(hp) || string.IsNullOrEmpty(hc) || string.IsNullOrEmpty(code) || string.IsNullOrEmpty(customer)) throw new StopException("ตั้งรหัสร้านไม่ครบ"); if (string.Equals(hc, code, StringComparison.OrdinalIgnoreCase)) throw new StopException("รหัสร้านเหนือซ้ำกับร้านนี้");
       string at = u.Stage(); bool stay = at != "main", closed = false; // stay = เสร็จแล้วเปิดร้านนี้ค้างไว้
       if (at == "main") {
         if (!IsDb()) throw new NotReady("Sea & Hill เปิดฐานข้อมูลอื่นอยู่ ไม่ใช่ " + hd);
         if (!u.Working()) { log("ปิดวงเวียนก่อน"); closed = stay = u.Quit(false); } if (!closed) log("วงเวียนมีงานเปิดค้างอยู่ จึงไม่ปิด เปิดร้านเหนือเป็นหน้าต่างแยก");
       }
       log("ร้านเหนือ: เปิด Sea & Hill"); u.Fresh(); Pass = pass; Db = Code = code; Line = 0; touch = delegate { if (!touched) { touched = true; home(false); } };
-      try { Run(from, want); } catch (StopException e) { err = e; } finally { u.Quit(true); }
+      try { string path = Csv; Run(from, want); string sales = CsvFile; TakeDay = Took(want, want, path + "-take-day", customer); TakeMonth = from == want ? TakeDay : Took(from, want, path + "-take-month", customer); CsvFile = sales; } catch (StopException e) { err = e; } finally { u.Quit(true); }
       if ((touched || closed) && !(err is UserStop)) {
         Pass = hp; Db = hd; Code = hc; Line = hl; touch = null; Bitmap shot = LastShot; log(stay ? "เปิดวงเวียนกลับมา" : "คืนหน้าล็อกอินเป็นวงเวียน"); bool done = false;
         for (int go = 0; go < 2 && !done; go++) { u.Fresh(); try { Login(); home(true); done = true; } catch (StopException e) { log("คืนไม่สำเร็จ: " + e.Message); if (e is UserStop || e is BadLogin) break; } finally { if (!done || !stay) u.Quit(true); } }
@@ -919,12 +939,12 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
     static string B64(string s) { return Encoding.UTF8.GetString(Convert.FromBase64String(s)); }
     public static int Run(string from, string day, string dir, bool csv, bool login) { return Run(from, day, dir, csv, login, false); }
     public static int Run(string from, string day, string dir, bool csv, bool login, bool north) {
-      string np = null, nc = null; o = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)); o.AutoFlush = true; Bot bot = null;
+      string np = null, nc = null, cust = null; o = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)); o.AutoFlush = true; Bot bot = null;
       try {
         try { SetProcessDPIAware(); } catch (EntryPointNotFoundException) { }
         DateTime f = DateTime.ParseExact(from, "yyyy-MM-dd", CultureInfo.InvariantCulture), d = DateTime.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture); bot = new Bot(new Ui(), delegate(string s) { o.WriteLine("{\"t\":\"stage\",\"msg\":" + Q(s) + "}"); });
-        if (login) { string[] a = (Console.In.ReadLine() ?? "").Split('|'); if (a.Length != 6) throw new StopException("รับข้อมูลล็อกอินไม่ได้"); bot.Pass = a[0] == "" ? null : B64(a[0]); bot.Db = B64(a[1]); bot.Line = int.Parse(a[2], CultureInfo.InvariantCulture); bot.Code = a[3] == "" ? null : B64(a[3]); np = B64(a[4]); nc = B64(a[5]); }
-        if (csv) { bot.LoadMs = 150000; bot.Csv = Path.Combine(Path.GetFullPath(dir), (north ? "north-" : "month-") + day + "-" + DateTime.Now.ToString("HHmmss", CultureInfo.InvariantCulture)); if (north) bot.Other(f, d, np, nc, delegate(bool ok) { o.WriteLine("{\"t\":\"home\",\"ok\":" + (ok ? "true" : "false") + "}"); }); else bot.Run(f, d); o.WriteLine("{\"t\":\"csv\",\"file\":" + Q(bot.CsvFile) + "}"); return 0; }
+        if (login) { string[] a = (Console.In.ReadLine() ?? "").Split('|'); if (a.Length != 7) throw new StopException("รับข้อมูลล็อกอินไม่ได้"); bot.Pass = a[0] == "" ? null : B64(a[0]); bot.Db = B64(a[1]); bot.Line = int.Parse(a[2], CultureInfo.InvariantCulture); bot.Code = a[3] == "" ? null : B64(a[3]); np = B64(a[4]); nc = B64(a[5]); cust = B64(a[6]); }
+        if (csv) { bot.LoadMs = 150000; bot.Csv = Path.Combine(Path.GetFullPath(dir), (north ? "north-" : "month-") + day + "-" + DateTime.Now.ToString("HHmmss", CultureInfo.InvariantCulture)); if (north) bot.Other(f, d, np, nc, cust, delegate(bool ok) { o.WriteLine("{\"t\":\"home\",\"ok\":" + (ok ? "true" : "false") + "}"); }); else bot.Run(f, d); o.WriteLine("{\"t\":\"csv\",\"file\":" + Q(bot.CsvFile) + (north ? ",\"day\":" + Q(bot.TakeDay) + ",\"month\":" + Q(bot.TakeMonth) : "") + "}"); return 0; }
         Sales r = bot.Run(f, d); bool many = f != d; string png = Save(bot, dir, (many ? "month-" + from + "-" : "sales-") + day, r.Page); StringBuilder rows = new StringBuilder(); foreach (Sales x in r.Rows) rows.Append(rows.Length > 0 ? "," : "").Append("{\"date\":" + Q(x.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) + ",\"goods\":" + M(x.Goods) + ",\"discount\":" + M(x.Discount) + ",\"net\":" + M(x.Net) + "}");
         o.WriteLine("{\"t\":\"ok\",\"date\":" + Q(many ? day : r.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) + ",\"rows\":[" + rows + "],\"goods\":" + M(r.Goods) + ",\"discount\":" + M(r.Discount) + ",\"net\":" + M(r.Net) + ",\"image\":" + Q(png) + "}"); return 0;
       } catch (StopException e) { Fail(e is UserStop ? "user" : e is NotReady ? "notready" : e is NoSale ? "nosale" : e is BadLogin ? "login" : "stop", e.Message, bot, dir, day); return 1; }

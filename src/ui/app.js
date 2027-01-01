@@ -64,7 +64,7 @@ function settings(open) {
   $('posPass').placeholder = p.on ? 'บันทึกไว้แล้ว เว้นว่างเพื่อใช้ค่าเดิม' : '';
   $('posPass').type = 'password'; $('posShow').textContent = 'ดูรหัส'; $('posThai').hidden = true;
   $('posNote').className = p.bad ? 'bad' : ''; $('posNote').textContent = p.bad ? p.bad + ' • แก้แล้วใส่รหัสใหม่' : 'รหัสเก็บแบบเข้ารหัสในเครื่องนี้ ชื่อผู้ใช้ใช้ตัวที่ Sea & Hill จำไว้';
-  $('posCode').value = p.code; $('northOn').checked = !!p.north; $('northCode').value = p.north; $('northPass').value = ''; $('northPass').placeholder = p.northOwn ? 'บันทึกไว้แล้ว' : 'ว่าง = เหมือนวงเวียน';
+  $('posCode').value = p.code; $('northOn').checked = !!p.north; $('northCode').value = p.north; $('northTake').value = p.take; $('northPass').value = ''; $('northPass').placeholder = p.northOwn ? 'บันทึกไว้แล้ว' : 'ว่าง = เหมือนวงเวียน';
   $('northNote').className = p.northBad ? 'bad' : ''; $('northNote').textContent = p.northBad ? p.northBad + ' • แก้แล้วใส่รหัสใหม่' : 'ทำวงเวียนเสร็จแล้วปิด เข้าร้านเหนือ จากนั้นเปิดวงเวียนกลับมาให้';
   $('posOn').onchange();
   $('from').value = clock(c.from);
@@ -79,7 +79,7 @@ $('owner').oninput = () => {
 $('posPass').oninput = () => { $('posThai').hidden = !/[\u0e00-\u0e7f]/.test($('posPass').value); };
 $('posShow').onclick = () => { const see = $('posPass').type === 'password'; $('posPass').type = see ? 'text' : 'password'; $('posShow').textContent = see ? 'ซ่อนรหัส' : 'ดูรหัส'; };
 $('posOn').onchange = () => { const on = $('posOn').checked; $('posBox').hidden = !on; $('posDb').required = $('posLine').required = on; $('posPass').required = on && !state.pos.on; $('northOn').onchange(); };
-$('northOn').onchange = () => { const on = $('posOn').checked && $('northOn').checked; $('northBox').hidden = !on; $('northCode').required = $('posCode').required = on; };
+$('northOn').onchange = () => { const on = $('posOn').checked && $('northOn').checked; $('northBox').hidden = !on; $('northCode').required = $('northTake').required = $('posCode').required = on; };
 $('nav').onclick = () => { if ($('settings').hidden) settings(true); };
 $('t-home').onclick = $('back').onclick = () => settings(false);
 $('auto').onchange = async () => {
@@ -94,7 +94,7 @@ $('settings').onsubmit = async e => {
   const owner = $('owner').value;
   const cfg = {owner, auto:state.cfg.auto && owner === state.cfg.owner,
     from:$('from').valueAsNumber/60000,to:$('to').valueAsNumber/60000,idle:$('idle').valueAsNumber};
-  const r = await api.save({cfg,boot:$('boot').checked,pos:{on:$('posOn').checked,pass:$('posPass').value,db:$('posDb').value,line:$('posLine').valueAsNumber,code:$('posCode').value,north:$('northOn').checked ? $('northCode').value : '',northPass:$('northPass').value},token:$('token').value,confirmOwner:$('confirm').checked,confirmSettings:true});
+  const r = await api.save({cfg,boot:$('boot').checked,pos:{on:$('posOn').checked,pass:$('posPass').value,db:$('posDb').value,line:$('posLine').valueAsNumber,code:$('posCode').value,north:$('northOn').checked ? $('northCode').value : '',take:$('northTake').value,northPass:$('northPass').value},token:$('token').value,confirmOwner:$('confirm').checked,confirmSettings:true});
   if (r.error) return say(r.error);
   settings(false);
   if (r.note && !r.retest) say(r.note);
