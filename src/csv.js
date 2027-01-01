@@ -19,7 +19,7 @@ function parse(buf, from, to) {
     if (!l.trim() || top.has(l)) continue; const c = cells(l), n = () => c.slice(1, 10).map(satang); if (total) bad('มีข้อมูลต่อท้ายยอดรวม'); if (c.length < 10) bad('แถวไม่ครบ');
     if (/^Grand Total/i.test(c[0])) { total = n(); continue; }
     const d = date(c[0]); if (!d || d < from || d > to || (rows.length && d <= rows[rows.length - 1].d)) bad('วันที่ในตารางผิด "' + c[0] + '"');
-    const v = n(); if (Math.abs(v[0] - v[1] - v[2]) > 100) bad('ตัวเลขวันที่ ' + c[0] + ' ไม่ลงตัว'); rows.push({ d, v });
+    rows.push({ d, v: n() }); // ไม่บวกลบข้ามช่องเอง ยึดตัวเลขที่ POS ให้มา แล้วตรวจกับ Grand Total
   }
   if (!total || !rows.length) bad('ไม่มียอดรวม');
   // ยอดที่ใช้จริง (มูลค่า ส่วนลด สุทธิ) ต้องตรงทุกสตางค์ ช่องภาษีเผื่อปัดเศษวันละ 1 สตางค์ ช่วงยาวหลายเดือน POS ปัดไม่เท่ากัน

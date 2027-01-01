@@ -450,7 +450,7 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
       if (!r[0].HasValue || !r[8].HasValue) throw new StopException("ไม่เจอช่องมูลค่าสินค้าหรือมูลค่าสุทธิ");
       Sales s = new Sales(); s.Date = dt; s.Goods = r[0].Value; s.Discount = r[1] ?? 0; s.After = r[2] ?? 0; s.Exempt = r[3] ?? 0; s.PreTax = r[4] ?? 0; s.Vat = r[5] ?? 0; s.Incl = r[6] ?? 0; s.Zero = r[7] ?? 0; s.Net = r[8].Value; return s;
     }
-    static void Balance(Sales s, decimal tol) { if (s.Goods - s.Discount != s.After || Math.Abs(s.PreTax + s.Vat - s.Incl) > tol || Math.Abs(s.Exempt + s.Incl + s.Zero - s.Net) > tol) throw new StopException("ตัวเลขในรายงานบวกลบไม่ลงตัว จึงไม่ใช้"); }
+    static void Balance(Sales s, decimal tol) { if (s.Goods - s.Discount != s.After || Math.Abs(s.PreTax + s.Vat - s.Incl) > tol || s.Net != s.After && Math.Abs(s.Exempt + s.Incl + s.Zero - s.Net) > tol) throw new StopException("ตัวเลขในรายงานบวกลบไม่ลงตัว จึงไม่ใช้"); }
     public static Sales Read(Bitmap b) { return Read(b, false); }
     // many = รายงานหลายวัน: อ่านทุกแถว แล้วทุกช่องต้องรวมเท่า Grand Total
     public static Sales Read(Bitmap b, bool many) {

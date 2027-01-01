@@ -123,9 +123,14 @@ async function warn(sec) {
   lock(warnWin); const started = Date.now();
   try { await warnWin.loadFile(path.join(__dirname, 'ui', 'warn.html'), { query: { sec: String(sec) } }); warnWin.showInactive(); while (Date.now() - started < sec * 1000) { await sleep(200); if (locked) return false; if (Date.now() - started > 1500 && powerMonitor.getSystemIdleTime() < 1) return false; } return true; } finally { warnWin.destroy(); warnWin = null; }
 }
+// ยอดวันเดียว: เอาจาก CSV ก่อน (ตัวเลขตรงจาก POS) เซฟไม่ได้ค่อยอ่านจากภาพ
+async function pullDay(day) {
+  const onStage = (m) => { log(m); refresh('work', m); }, r = await posPull({ day, from: day, csv: true, out: results(), onStage });
+  if (r.ok || r.kind !== 'stop') return r; log('CSV ไม่ได้ ใช้วิธีอ่านภาพแทน: ' + r.msg + (r.image ? ' ภาพ: ' + path.basename(r.image) : '')); return posPull({ day, out: results(), onStage });
+}
 async function doPull(day) {
   last = preview = null; log('เริ่มดึงยอด ' + day); refresh('work', 'กำลังไปเปิด Sea & Hill'); await barOpen().catch((e) => log('แถบสถานะ: ' + e.message)); if (win && win.isVisible()) win.minimize(); await sleep(400);
-  const r = FAKE ? (await sleep(300), (FAKE === 'fail' || (FAKE === 'sequence' && fakePulls++ > 0)) ? { ok: false, kind: 'stop', msg: 'ไม่เจอเมนู 4.14 จึงไม่คลิก', image: '' } : { ok: true, date: day, goods: 12500, discount: 155, net: 12345, image: '' }) : await posPull({ day, out: results(), onStage: (m) => { log(m); refresh('work', m); } });
+  const r = FAKE ? (await sleep(300), (FAKE === 'fail' || (FAKE === 'sequence' && fakePulls++ > 0)) ? { ok: false, kind: 'stop', msg: 'ไม่เจอเมนู 4.14 จึงไม่คลิก', image: '' } : { ok: true, date: day, goods: 12500, discount: 155, net: 12345, image: '' }) : await pullDay(day);
   if (r.ok) { last = { ...r, at: new Date() }; log('สำเร็จ'); const csv = path.join(results(), 'sales.csv'); try { if (!fs.existsSync(csv)) fs.writeFileSync(csv, '\ufeffdate,run_at,goods,discount,net,image\r\n'); fs.appendFileSync(csv, `${r.date},${key(last.at)} ${last.at.toTimeString().slice(0, 8)},${r.goods.toFixed(2)},${r.discount.toFixed(2)},${r.net.toFixed(2)},${path.basename(r.image || '')}\r\n`); } catch (e) { log('เขียน sales.csv ไม่ได้: ' + e.message); } } else { if (r.kind === 'nosale') r.msg = 'รายงานไม่ครบ ยังยืนยันยอดศูนย์ไม่ได้'; if (r.image) log('ภาพที่อ่านไม่ได้: ' + path.basename(r.image)); log(`หยุด (${r.kind}): ${r.msg}`); }
   return r;
 }
