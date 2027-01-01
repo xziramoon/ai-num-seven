@@ -5,13 +5,13 @@ class Fake : Ui {
   // หน้าต่างบันทึกจำลอง: mode 0 ปกติ 1 ไม่ขึ้นหน้าต่าง 2 หน้าต่างแปลก 3 ไฟล์แรกยังไม่ครบ 4 กดบันทึกแล้วไม่มีไฟล์ 5 มีข้อความขึ้นหลังเซฟ
   public int mode, saves, exports, dismissed; bool dlg, extra; public string body;
   public override void Watch() { dlg = extra = false; } public override bool SaveReady() { return dlg && mode != 2; } public override bool SaveOther() { return dlg || extra; } public override void Dismiss() { dismissed++; dlg = extra = false; }
-  public override bool SaveAs(string f) { saves++; dlg = false; extra = mode == 5; if (mode != 4) System.IO.File.WriteAllText(f, ((mode == 3 && saves == 1 || mode == 6 && saves < 7 || noAll && inTake && vals[Cust] == "") ? body.Replace("Grand Total", "") : body).Replace("{d}", Dates.Pos(from) + "  : " + Dates.Pos(to))); return true; }
+  public override bool SaveAs(string f) { saves++; dlg = false; extra = mode == 5; if (mode != 4) System.IO.File.WriteAllText(f, ((mode == 3 && saves == 1 || mode == 6 && saves < 7 || noAll && inTake && vals[Cust] == "" || noOne && inTake && vals[Cust] != "") ? body.Replace("Grand Total", "") : body).Replace("{d}", Dates.Pos(from) + "  : " + Dates.Pos(to))); return true; }
   public override Bitmap Screenshot() { return new Bitmap(1366, 768); }
   // หน้าล็อกอินจำลอง: logs = none/login/ok/list/warn/main
   public string at = "main", pass, title = "DB_2 : Sea And Hill POS Version", said; public bool wrong, noBackup; public int row, launches, logins, answers; int gridClicks;
   public override string Stage() { return at == "none" ? "none" : at == "upd" ? "busy" : at == "main" || at == "warn" ? "main" : "login"; } public override void Launch() { launches++; at = "upd"; vals["รหัสผ่าน:"] = ""; vals["รหัสผู้ให้บริการ:"] = vals["กลุ่มข้อมูล:"] = saved; if (single) said = "โปรแกรมเปิดอยู่แล้ว"; } public override string Title() { return title; } public override string User() { return "u"; }
   public int drop, updates; public bool stuck; public override bool BoxClear(string b) { edit = b; vals[b] = ""; return true; } public override void PassKey(char c) { if (drop-- != 1) vals[edit] += c; pass = vals["รหัสผ่าน:"]; } public override int PassLen() { return vals[edit].Length; }
-  const string Cust = "รหัสลูกค้า/ลูกหนี้:"; public bool inTake, noAll, wrongRow; public int takes, realRow = 12; int loadClicks; public bool noSearch; string found = "", opened = ""; const string Takes = "รายงานสรุปมูลค่าการขาย 12 เดือน แยกตามลูกค้า";
+  const string Cust = "รหัสลูกค้า/ลูกหนี้:"; public bool inTake, noAll, noOne, wrongRow; public int takes, realRow = 12; int loadClicks; public bool noSearch; string found = "", opened = ""; const string Takes = "รายงานสรุปมูลค่าการขาย 12 เดือน แยกตามลูกค้า";
   public override bool BoxAt(Point q) { if (noSearch || st != "load" || !new Rectangle(362, 156, 596, 20).Contains(q)) return false; edit = "search"; vals[edit] = ""; return true; } public override Rectangle FindIn(string w, string id) { return w == "Load Report" && id == "_gridData" && (st == "load" || opened != "") ? new Rectangle(276, 179, 842, 417) : w == Takes && opened == Takes && id == "_processButton" ? new Rectangle(983, 585, 86, 26) : Rectangle.Empty; } public override string ChildOf(string w) { return opened; }
   // รหัสร้านที่หน้าล็อกอินจำไว้ (saved) และโปรแกรมที่คนขายเปิดอยู่ (shop)
   string edit; public Dictionary<string, string> vals = new Dictionary<string, string> { { "รหัสผ่าน:", "" }, { "รหัสผู้ให้บริการ:", "HOME" }, { "กลุ่มข้อมูล:", "HOME" }, { Cust, "" } }; public string saved = "HOME", northPass = "p@ss|ไทย"; public int fresh, quits; public bool grid, single;
@@ -104,7 +104,9 @@ class T {
     shop("วงเวียนมีงานค้าง ไม่ปิด", f => f.work = true, (r, f, h) => r == "OK" && h == "-+" && f.left == 0 && f.quits == 2);
     shop("วงเวียนถามเรื่องงานค้าง ไม่ปิด", f => f.refuse = true, (r, f, h) => r == "OK" && h == "-+" && f.left == 1 && f.quits == 2);
     shop("เปิดฐานอื่นอยู่ ไม่แตะ", f => f.title = "DB_9 : Sea And Hill POS", (r, f, h) => r.StartsWith("NotReady") && f.left == 0 && f.fresh == 0);
-    shop("ดึงทุกลูกค้าไม่ได้ กรองเฉพาะวงเวียน", f => f.noAll = true, (r, f, h) => r == "OK" && f.takes == 4 && f.vals["รหัสลูกค้า/ลูกหนี้:"] == "C-1:C-1" && f.saved == "HOME");
+    shop("กรองเฉพาะวงเวียน", f => f.noAll = true, (r, f, h) => r == "OK" && f.takes == 2 && f.vals["รหัสลูกค้า/ลูกหนี้:"] == "C-1:C-1" && f.saved == "HOME");
+    shop("ไม่ได้เบิก ยืนยันด้วยทุกลูกค้า", f => f.noOne = true, (r, f, h) => r == "OK" && f.takes == 4 && f.vals["รหัสลูกค้า/ลูกหนี้:"] == "" && f.saved == "HOME");
+    shop("กรองก็ไม่ได้ ทุกลูกค้าก็ไม่ได้", f => f.noOne = f.noAll = true, (r, f, h) => r.StartsWith("StopException") && f.takes == 2 && h == "-+" && f.saved == "HOME");
     shop("ไม่มีช่องค้นหา นับบรรทัดแทน", f => { f.noSearch = true; f.realRow = 17; }, (r, f, h) => r == "OK" && f.takes == 2);
     shop("ลำดับรายงาน 4.17 เปลี่ยน ไม่ใช้", f => f.wrongRow = true, (r, f, h) => r.Contains("เปิดได้รายงานอื่น") && f.takes == 0 && h == "-+" && f.saved == "HOME");
     shop("รหัสผ่านคนละตัว", f => f.northPass = "other", (r, f, h) => r == "OK" && f.saved == "HOME");

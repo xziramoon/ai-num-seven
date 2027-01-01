@@ -560,7 +560,7 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
       }, IntPtr.Zero); return n;
     }
     [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr h, int id);
-    public bool AsksExit() { return GetDlgItem(H, 6) != IntPtr.Zero && (Text.Contains("ออก") || Text.Contains("ปิด") || Text.IndexOf("exit", StringComparison.OrdinalIgnoreCase) >= 0); }
+    public bool AsksExit() { return GetDlgItem(H, 6) != IntPtr.Zero && (Text.Contains("จบโปรแกรม") || Text.Contains("ออก") || Text.Contains("ปิด") || Text.IndexOf("exit", StringComparison.OrdinalIgnoreCase) >= 0); }
     public bool HasWork() { foreach (string w in new[] { "บิล", "ค้าง", "บันทึก", "ยังไม่", "save" }) if (Text.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0) return true; return false; }
     public void Yes() { PostMessage(H, 0x0111, new IntPtr(6), IntPtr.Zero); }
     public static void CloseWindow(IntPtr h) { PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); }
@@ -807,12 +807,16 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
       string title = ""; for (int i = 0; i < 40; i++) { if (u.FindIn(Takes, "_processButton").Width > 0) { log("เปิดถูกรายงานแล้ว"); right = true; return; } title = u.ChildOf(Loader); if (title != "" && title != Takes) break; Wait(500); }
       LastShot = u.Screenshot(); throw new StopException(title == "" || title == Takes ? "เลือกรายงานใน 4.17 แล้วไม่เปิด" : "เปิดได้รายงานอื่น: " + title);
     }
-    // ไม่กรองลูกค้า: ได้ทุกคน จึงรู้แน่ว่าวันที่ไม่มีแถวของวงเวียน = ไม่ได้เบิกจริง · ถ้าดึงแบบนี้ไม่ได้ค่อยกรองเฉพาะรหัสนั้น
-    // ลองตามลำดับ: ค้นหารหัส · นับบรรทัด · ค้นหารหัสแล้วกรองเฉพาะลูกค้านั้น
+    // กรองเฉพาะลูกค้านั้นก่อน (แบบที่ Boss ทำ) ถ้าไม่ได้ เช่น วันที่ไม่ได้เบิกรายงานจะว่าง ให้ดึงทุกลูกค้าเพื่อยืนยันว่าไม่มีแถวของวงเวียนจริง
+    // เปิดรายงานผิดตัว: เปลี่ยนจากค้นหารหัสเป็นนับบรรทัด
     public string Took(DateTime from, DateTime want, string path, string customer) {
-      for (int go = 0; ; go++) {
-        byRow = go == 1; who = go == 2 ? customer : null; Csv = path + (go == 0 ? "" : "-" + (go + 1)); LastShot = null; take = true; right = false; log("ยอดที่วงเวียนเบิก " + (from == want ? "" : Dates.Pos(from) + " ถึง ") + Dates.Pos(want));
-        try { Run(from, want); return CsvFile; } catch (StopException e) { if (go == 2 || e is UserStop || e is NotReady || e is BadLogin) throw; log("ยังไม่ได้ (" + e.Message + ") ลองอีกวิธี"); if (right) go = 1; } finally { take = false; who = null; }
+      bool rows = false, one = true;
+      for (int go = 1; ; go++) {
+        byRow = rows; who = one ? customer : null; Csv = path + (go == 1 ? "" : "-" + go); LastShot = null; take = true; right = false; log("ยอดที่วงเวียนเบิก " + (from == want ? "" : Dates.Pos(from) + " ถึง ") + Dates.Pos(want) + (one ? "" : " แบบทุกลูกค้า"));
+        try { Run(from, want); return CsvFile; }
+        catch (StopException e) {
+          if (e is UserStop || e is NotReady || e is BadLogin) throw; if (right && one) one = false; else if (!right && !rows) rows = true; else throw; log("ยังไม่ได้ (" + e.Message + ") ลองอีกวิธี");
+        } finally { take = false; who = null; }
       }
     }
     bool dialog;
@@ -858,7 +862,8 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
       long last = -1; int from = t;
       for (; t < LoadMs; t += 1500) {
         if (t > from && (t - from) % 30000 == 0) log("ยังรอรายงานอยู่"); // บอกแอปว่ายังไม่ค้าง
-        Wait(1500); if (!u.InFront()) { if (!front) { u.Typed(true); Pause(true); try { u.Reset(); } catch (NotReady) { } front = true; } else front = false; t -= 1500; last = -1; continue; } front = true;
+        Wait(1500); if (take) { Notice n = u.Said(); if (n != null) { string m = n.Text == "" ? n.Title : n.Text; LastShot = u.Screenshot(); u.Answer(n, false); throw new StopException("Sea & Hill ขึ้นข้อความ: " + m); } }
+        if (!u.InFront()) { if (!front) { u.Typed(true); Pause(true); try { u.Reset(); } catch (NotReady) { } front = true; } else front = false; t -= 1500; last = -1; continue; } front = true;
         long sum = 0; int ink = 0; using (Bitmap b = u.Grab()) for (int y = 135; y < b.Height - 70; y += 1) for (int x = 40; x < b.Width - 40; x += 3) { Color c = b.GetPixel(x, y); int v = c.R + c.G + c.B; if (c.A > 0 && v < 300) { ink++; sum = unchecked(sum * 31 + x * 7919L + y); } }
         if (ink > 150 && sum == last) return true; last = sum;
       }
