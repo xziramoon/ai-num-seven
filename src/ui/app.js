@@ -59,7 +59,8 @@ function settings(open) {
   $('token').placeholder = state.hasToken ? 'บันทึกไว้แล้ว เว้นว่างเพื่อใช้ค่าเดิม' : 'ใส่ LINE token';
   $('more').open = !state.hasToken;
   $('boot').checked = state.boot;
-  $('base').replaceChildren(...state.bases.map(([v,name]) => new Option(name,v))); $('base').value = c.base;
+  $('base').replaceChildren(...state.bases.map(([v,name]) => new Option(name,v))); $('base').value = c.base; $('big').checked = c.big;
+  $('goalHome').value = comma(c.goal.home); $('goalNorth').value = comma(c.goal.north); $('goalUnit').value = c.goal.unit; $('base').onchange();
   const p = state.pos;
   $('posOn').checked = p.on; $('posPass').value = ''; $('posDb').value = p.db; $('posLine').value = p.line;
   $('posPass').placeholder = p.on ? 'บันทึกไว้แล้ว เว้นว่างเพื่อใช้ค่าเดิม' : '';
@@ -72,6 +73,14 @@ function settings(open) {
   $('to').value = clock(c.to);
   $('idle').value = c.idle;
 }
+const num = s => Number(String(s).replace(/[,\s]/g,'')), comma = n => n > 0 ? n.toLocaleString('en-US',{maximumFractionDigits:2}) : '';
+function goalNote() { // บอกให้เห็นว่ายอดที่ใส่จะถูกเทียบอย่างไร
+  const n = num($('goalHome').value), day = $('goalUnit').value === 'day';
+  $('goalNote').textContent = !(n > 0) ? 'แอปจะเทียบเท่าจำนวนวันที่ขายไปแล้วในเดือนนั้น' : day ? `ขาย 10 วัน จะเทียบกับ ${comma(n*10)} บาท` : `เดือนที่มี 30 วัน ขายไป 10 วัน จะเทียบกับ ${comma(Math.round(n/3))} บาท`;
+}
+$('base').onchange = () => { const on = $('base').value === 'custom'; $('goalBox').hidden = !on; $('goalHome').required = on; goalNote(); };
+$('goalHome').oninput = $('goalUnit').onchange = goalNote;
+$('goalHome').onblur = $('goalNorth').onblur = e => { const n = num(e.target.value); if (n > 0) e.target.value = comma(n); };
 $('owner').oninput = () => {
   $('verify').hidden = !!state.cfg.owner && $('owner').value === state.cfg.owner;
   $('confirm').checked = false;
@@ -94,7 +103,7 @@ $('settings').onsubmit = async e => {
   e.preventDefault();
   const owner = $('owner').value;
   const cfg = {owner, auto:state.cfg.auto && owner === state.cfg.owner,
-    from:$('from').valueAsNumber/60000,to:$('to').valueAsNumber/60000,idle:$('idle').valueAsNumber,base:$('base').value};
+    from:$('from').valueAsNumber/60000,to:$('to').valueAsNumber/60000,idle:$('idle').valueAsNumber,base:$('base').value,big:$('big').checked,goal:{unit:$('goalUnit').value,home:$('goalHome').value,north:$('goalNorth').value}};
   const r = await api.save({cfg,boot:$('boot').checked,pos:{on:$('posOn').checked,pass:$('posPass').value,db:$('posDb').value,line:$('posLine').valueAsNumber,code:$('posCode').value,north:$('northOn').checked ? $('northCode').value : '',take:$('northTake').value,northPass:$('northPass').value},token:$('token').value,confirmOwner:$('confirm').checked,confirmSettings:true});
   if (r.error) return say(r.error);
   settings(false);

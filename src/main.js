@@ -70,7 +70,7 @@ function state() {
       (history.some(x=>x.problem) ? 'มีรายการต้องตรวจสอบ ดูประวัติด้านล่าง' : ''),
     last:last && {dayText:thai(last.date),netText:money(last.net),goodsText:money(last.goods),discountText:money(last.discount),
       monthText:!last.month ? '' : last.month.error ? 'ยอดสะสม: '+last.month.error : 'สะสม '+spanText(last.month)+'  '+money(last.month.net)+' บาท'+(last.month.via ? last.month.via === 'csv' ? ' · จาก CSV' : ' · อ่านจากภาพ' : ''),
-      indexText:!last.month?.index ? '' : last.month.index.error ? 'ดัชนี: '+last.month.index.error : 'ดัชนีส่วนต่าง '+signed(last.month.index.pct)+'%  เทียบ '+spanText(last.month.index.base)+' '+money(last.month.index.base.net),
+      indexText:!last.month?.index ? '' : last.month.index.error ? 'ดัชนี: '+last.month.index.error : 'ดัชนีส่วนต่าง '+signed(last.month.index.pct)+'%  เทียบ '+(last.month.index.goal ? 'ยอดที่ตั้งไว้' : spanText(last.month.index.base))+' '+money(last.month.index.base.net),
       yearText:!last.year ? '' : last.year.error ? 'ยอดทั้งปี: '+last.year.error : 'ทั้งปี '+yearSpan(last.year)+'  '+money(last.year.net)+' บาท'+yearNote(last.year),
       available:last.date === yesterday() && !storageFault},
     northText:!north ? '' : north.error ? 'ร้านเหนือ: '+north.error : 'ร้านเหนือ '+money(north.day.net)+'  สะสม '+money(north.month.net)+' บาท'+(!north.index ? '' : north.index.error ? '  ดัชนี: '+north.index.error : '  ดัชนี '+signed(north.index.pct)+'%'), northReady:!!north && !north.error,
@@ -100,22 +100,29 @@ function createWin(visible) {
   win.setMenu(null); lock(win); win.loadFile(path.join(__dirname, 'ui', 'index.html')); if (visible) win.once('ready-to-show', () => win.show());
   win.on('close', (e) => { if (!quitting && auto.c.auto) { e.preventDefault(); win.hide(); notify(NAME, 'ยังทำงานอยู่นะครับ ปิดจริงได้จากไอคอนมุมขวาล่าง'); } });
 }
-// แถบสถานะลอยมุมขวาล่าง ให้เห็นตลอดว่ากำลังทำอะไร คลิกทะลุได้ ไม่แย่งโฟกัส
-let bar = null, barAt = 0, barTimer = null, barEnd = null;
+// จอใหญ่ตอนบอททำงาน / แถบเล็กมุมขวาล่างตอนพักหรือไม่สำเร็จ · คลิกทะลุได้ ไม่แย่งโฟกัส และไม่ติดในภาพที่บอทถ่าย (บอทอ่านยอดจากจอ)
+let bar = null, barAt = 0, barTimer = null, barEnd = null, barBig = false, barView = '';
+const cover = require('./cover');
+function barSize(big) {
+  const v = big ? 'big' : 'small'; if (!bar || bar.isDestroyed() || barView === v) return; barView = v; cover.size(bar, big);
+}
 function barDraw(kind, title, sub) {
   if (!bar || bar.isDestroyed()) return; const sec = Math.floor((Date.now() - barAt) / 1000);
-  bar.webContents.executeJavaScript(`(()=>{const a=${JSON.stringify([kind, title, sub, Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')])};document.body.dataset.k=a[0];t.textContent=a[1];s.textContent=a[2];c.textContent=a[3]})()`).catch(() => {});
+  bar.webContents.executeJavaScript(`(()=>{const a=${JSON.stringify([kind, title, sub, Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')])};document.body.dataset.k=a[0];document.body.dataset.mood={ok:'happy',bad:'sad',pause:'idle'}[a[0]]||'work';for(const[q,v]of[['.t',a[1]],['.s',a[2]],['.c',a[3]]])for(const e of document.querySelectorAll(q))if(e.textContent!==v)e.textContent=v;document.body.dataset.shop=${JSON.stringify(barShop())}})()`).catch(() => {});
 }
 async function barOpen() {
-  clearTimeout(barEnd); if (bar && !bar.isDestroyed()) bar.destroy(); const a = screen.getPrimaryDisplay().workArea; barAt = Date.now();
-  bar = new BrowserWindow({ x: a.x + a.width - 372, y: a.y + a.height - 70, width: 364, height: 62, frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, focusable: false, show: false, backgroundColor: '#2a100e', webPreferences: { sandbox: true, contextIsolation: true } });
-  lock(bar); bar.setIgnoreMouseEvents(true); bar.setAlwaysOnTop(true, 'screen-saver'); const mine = bar; await mine.loadFile(path.join(__dirname, 'ui', 'status.html')); barShow(); if (!mine.isDestroyed()) mine.showInactive(); clearInterval(barTimer); barTimer = setInterval(barShow, 1000);
+  clearTimeout(barEnd); if (bar && !bar.isDestroyed()) bar.destroy(); barAt = Date.now();
+  bar = cover.open();
+  barView = ''; barBig = false; lock(bar); const mine = bar; await mine.loadFile(path.join(__dirname, 'ui', 'status.html')); barSize(false); barShow(); if (!mine.isDestroyed()) mine.showInactive(); clearInterval(barTimer); barTimer = setInterval(barShow, 1000);
+  if (!auto.c.big || !(FAKE || cover.build() >= 19041)) return; barBig = true; barShow(); if (FAKE) return;
+  await sleep(700); const ok = await Promise.race([cover.hidden(), sleep(5000).then(() => false)]).catch((e) => { log('จอใหญ่: ' + e.message); return false; }); if (!ok) { barBig = false; barShow(); log('เครื่องนี้ใช้จอใหญ่ไม่ได้ ใช้แถบเล็กแทน'); await sleep(300); }
 }
+const barShop = () => !northOn() ? '' : live.text.startsWith('ร้านเหนือ') ? 'north' : 'home';
 const pausing = () => /(^|: )พัก/.test(live.text);
-function barShow() { if (busy) barDraw(pausing() ? 'pause' : 'work', pausing() ? 'พักอยู่ เดี๋ยวทำต่อเอง' : 'ไอ้หนุ่มเซเว่นกำลังทำงาน', live.text + (pausing() ? '' : ' • กด Esc เพื่อหยุด')); }
+function barShow() { if (busy) barSize(barBig && !pausing()); if (busy) barDraw(pausing() ? 'pause' : 'work', pausing() ? 'พักอยู่ เดี๋ยวทำต่อเอง' : 'ไอ้หนุ่มเซเว่นกำลังทำงาน', live.text + (pausing() ? '' : ' • กด Esc เพื่อหยุด')); }
 function barClose() { // จบงาน: โชว์ผลค้างไว้ให้เห็นก่อนปิด
-  clearInterval(barTimer); if (!bar || bar.isDestroyed()) return; const ok = live.mood === 'happy'; barDraw(ok ? 'ok' : 'bad', ok ? 'เสร็จแล้ว' : 'ยังไม่สำเร็จ', live.text);
-  const mine = bar; barEnd = setTimeout(() => { if (!mine.isDestroyed()) mine.destroy(); }, ok ? 6000 : 15000);
+  clearInterval(barTimer); if (!bar || bar.isDestroyed()) return; const ok = live.mood === 'happy', big = ok && barBig; barSize(big); barDraw(ok ? 'ok' : 'bad', ok ? 'เสร็จแล้ว' : 'ยังไม่สำเร็จ', live.text);
+  const mine = bar; barEnd = setTimeout(() => { if (!mine.isDestroyed()) mine.destroy(); }, big ? 3500 : ok ? 6000 : 15000);
 }
 // แถบเตือนก่อนใช้เมาส์ ขยับเมาส์หรือกดปุ่มใดก็ได้เพื่อเลื่อน
 async function warn(sec) {
@@ -181,6 +188,7 @@ async function doYear(day) {
 }
 // เดือนฐานตามหน้าตั้งค่า ดึงครั้งเดียวแล้วจำไว้ ไม่ได้ก็ส่งยอดตามปกติ แล้วลองใหม่รอบหน้า
 async function doIndex(day) {
+  if (auto.c.base === 'custom') { last.month.index = month.goal(auto.c, last.month, 'home'); return null; }
   const g = month.base(auto.c.base), { from, to } = g; if (day <= to) return null; const base = month.load(store.read(file('base.json')));
   if (month.missing(base, to).length) {
     const say = (m) => refresh('work', `ยอด ${g.name} (ใช้เทียบดัชนี): ${m}`); log(`ยอดฐาน ${from} ถึง ${to} จาก CSV`); say('กำลังดึง');
@@ -192,6 +200,7 @@ async function doIndex(day) {
 }
 // เปลี่ยนเดือนที่เทียบ: คิดใหม่จากยอดที่จำไว้ ถ้ายังไม่เคยดึงเดือนนั้นให้ดึงยอดใหม่ก่อน (ห้ามค้างดัชนีของเดือนเดิม)
 function rebase() {
+  if (auto.c.base === 'custom') { if (last?.month && !last.month.error) last.month.index = month.goal(auto.c, last.month, 'home'); if (north && !north.error) north.index = month.goal(auto.c, north.month, 'north'); return; }
   const g = month.base(auto.c.base), fix = (x) => x && x.error ? { error: 'เปลี่ยนไปเทียบ ' + g.name + ' แล้ว กดดึงยอดใหม่' } : x;
   if (last?.month && !last.month.error) last.month.index = fix(month.index(month.load(store.read(file('base.json'))), last.month, g));
   if (north && !north.error) north.index = fix(month.northIndex(northHeld(), north, g));
@@ -204,13 +213,13 @@ const northOpen = () => fs.existsSync(file('north-open.json')); // หน้า�
 function setHome(ok) { if (ok) { fs.rmSync(file('north-open.json'), { force: true }); log('หน้าล็อกอินกลับเป็นวงเวียนแล้ว'); } else store.write(file('north-open.json'), { at: new Date().toISOString() }); }
 async function doNorth(day) { // คืน {ok} หรือ {ok:false,kind,msg}
   const c = posCfg(), from = month.first(day), say = (m) => refresh('work', m.startsWith('ร้านเหนือ') ? m : 'ร้านเหนือ: ' + m); north = null; log(`ร้านเหนือ ${from} ถึง ${day}`); await barOpen().catch((e) => log('แถบสถานะ: ' + e.message)); if (win && win.isVisible()) win.minimize(); say('กำลังดึง');
-  const held = northHeld(), g = month.base(auto.c.base), cut = month.cut(day, g), base = cut ? { ...g, cut, sales: month.missing(held.days, g.to).length > 0, take: !Number.isFinite(held.take[cut]) } : null, need = base && (base.sales || base.take) ? base : null;
-  const r = FAKE ? { ok: true, from, rows: [{ date: day, net: 30000 }], net: 100000, take: { day: 4000, month: 15000 }, base: { error: '', sales: { from: g.from, to: g.to, rows: [{ date: g.from, net: 60000, goods: 60000, discount: 0 }] }, take: 10000 } } : await posPull({ day, from, csv: true, north: true, base: need, out: results(), onStage: (m) => { log(m); say(m); }, onHome: setHome });
+  const held = northHeld(), own = auto.c.base === 'custom', g = own ? null : month.base(auto.c.base), cut = own ? '' : month.cut(day, g), base = cut ? { ...g, cut, sales: month.missing(held.days, g.to).length > 0, take: !Number.isFinite(held.take[cut]) } : null, need = base && (base.sales || base.take) ? base : null;
+  const r = FAKE ? { ok: true, from, rows: [{ date: day, net: 30000 }], net: 100000, take: { day: 4000, month: 15000 }, base: own ? null : { error: '', sales: { from: g.from, to: g.to, rows: [{ date: g.from, net: 60000, goods: 60000, discount: 0 }] }, take: 10000 } } : await posPull({ day, from, csv: true, north: true, base: need, out: results(), onStage: (m) => { log(m); say(m); }, onHome: setHome });
   if (northOpen()) notify('เช็กก่อนล็อกอิน Sea & Hill', 'หน้าล็อกอินอาจค้างเป็นรหัสร้านเหนือ ต้องเป็น ' + c.code);
   if (!r.ok) { log('ร้านเหนือไม่ได้: ' + r.msg + (r.image ? ' ภาพ: ' + path.basename(r.image) : '')); north = { date: day, error: r.msg }; return { ok: false, kind: r.kind, msg: 'ร้านเหนือ: ' + r.msg }; }
   north = { ...month.north(r, day), date: day, at: new Date() };
   if (r.base) { if (r.base.sales) month.absorb(held.days, r.base.sales, ''); if (Number.isFinite(r.base.take)) held.take[cut] = r.base.take; store.write(file('north-base.json'), held); if (r.base.error) log('ดัชนีร้านเหนือไม่ได้: ' + r.base.error); }
-  north.index = month.northIndex(held, north, g); if (north.index?.error) log('ดัชนีร้านเหนือ: ' + north.index.error); log('ร้านเหนือครบ'); return { ok: true };
+  north.index = own ? month.goal(auto.c, north.month, 'north') : month.northIndex(held, north, g); if (north.index?.error) log('ดัชนีร้านเหนือ: ' + north.index.error); log('ร้านเหนือครบ'); return { ok: true };
 }
 // ดึงร้านเหนือแล้วส่ง ใช้ทั้งอัตโนมัติและกดเอง ไม่ส่งซ้ำถ้าวันนั้นส่งไปแล้ว
 async function northJob(day, manual) {
@@ -305,7 +314,8 @@ function ipc() {
     const pos = a.pos && {on:!!a.pos.on, pass:String(a.pos.pass || ''), db:String(a.pos.db || '').trim(), line:Number(a.pos.line), code:String(a.pos.code || '').trim(), north:String(a.pos.north || '').trim(), take:String(a.pos.take || '').trim(), northPass:eng(String(a.pos.northPass || ''))}, typed = pos && pos.pass; if (pos) pos.pass = eng(pos.pass); const badPos = pos && checkPos(pos);
     if (badPos) return {error:badPos};
     if (!month.choices(key(new Date()), auto.c.base).some(([b]) => b === c.base)) return {error:'เลือกเดือนที่ใช้เทียบอีกครั้ง'};
-    const changed = c.owner !== auto.c.owner, moved = c.base !== auto.c.base, retest = changed || !!token;
+    const typedGoal = (k) => String(a.cfg.goal?.[k] ?? '').trim(); if (c.base === 'custom' && (!c.goal.home || (Number(typedGoal('north').replace(/,/g, '')) !== 0 && !c.goal.north))) return {error:'ใส่ยอดที่จะใช้เทียบเป็นตัวเลขมากกว่า 0'};
+    const changed = c.owner !== auto.c.owner, moved = JSON.stringify([c.base, c.goal]) !== JSON.stringify([auto.c.base, auto.c.goal]), retest = changed || !!token;
     if (changed) c.auto = false;
     if (changed && !a.confirmOwner) return {error:'ติ๊กยืนยันไลน์ที่รับยอดก่อน'};
     if (!c.since || changed) c.since = yesterday();
@@ -315,7 +325,7 @@ function ipc() {
       if (token) setToken(token);
       if (pos) setPos(pos);
       store.write(file('settings.json'), c);
-      auto.c = c; if (moved) { log('เปลี่ยนเดือนที่ใช้เทียบเป็น ' + c.base); rebase(); }
+      auto.c = c; if (moved) { log('เปลี่ยนยอดที่ใช้เทียบเป็น ' + c.base); rebase(); }
       if (a.confirmSettings && auto.s.pause) { delete auto.s.pause; auto.save(); }
       if (!FAKE && !!a.boot !== bootOn()) app.setLoginItemSettings({openAtLogin:!!a.boot,...loginOpt});
     } catch (e) { return {error:e.message}; }

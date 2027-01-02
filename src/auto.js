@@ -10,7 +10,8 @@ const addDays = (k, n) => { const [y, m, d] = k.split('-').map(Number); return k
 const thai = (k) => { const [y, m, d] = k.split('-').map(Number); return `วัน${DAYS[new Date(y, m - 1, d).getDay()]}ที่ ${d} ${MONTHS[m - 1]} ${y + 543}`; };
 const hm = (m) => `${p2(Math.floor(m / 60))}:${p2(m % 60)}`;
 const money = (n) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const baseOk = (b) => /^20\d\d-(0[1-9]|1[0-2])$/.test(b || ''), baseName = (b) => `${MONTHS[Number(b.slice(5, 7)) - 1]} ${Number(b.slice(0, 4)) + 543}`; // เดือนที่ใช้เทียบดัชนี ตั้งได้ในหน้าตั้งค่า
+const amount = (v) => { const n = Math.round(Number(String(v ?? '').replace(/[,\s]/g, '')) * 100) / 100; return n > 0 && n <= 1e9 ? n : 0; }; // ยอดที่เจ้าของตั้งเอง 0 = ไม่ได้ตั้ง
+const baseOk = (b) => b === 'custom' || /^20\d\d-(0[1-9]|1[0-2])$/.test(b || ''), baseName = (b) => `${MONTHS[Number(b.slice(5, 7)) - 1]} ${Number(b.slice(0, 4)) + 543}`; // เดือนที่ใช้เทียบดัชนี ตั้งได้ในหน้าตั้งค่า
 const idOk = s => /^U[0-9a-f]{32}$/.test(s || '');
 function cleanConfig(c = {}) {
   c = c || {};
@@ -19,7 +20,8 @@ function cleanConfig(c = {}) {
   const int = (v, max, def) => Number.isInteger(v) && v >= 0 && v <= max ? v : def;
   const from = int(c.from, 1439, 450), to = int(c.to, 1439, 1200);
   return { schema: 2, owner, auto: !!owner && c.auto === true && to >= from + 30,
-    from, to, idle: int(c.idle, 60, 5) || 5, day: 'yesterday', base: baseOk(c.base) ? c.base : '2026-09',
+    from, to, idle: int(c.idle, 60, 5) || 5, day: 'yesterday', base: baseOk(c.base) ? c.base : '2026-09', big: c.big !== false,
+    goal: { unit: c.goal?.unit === 'day' ? 'day' : 'month', home: amount(c.goal?.home), north: amount(c.goal?.north) },
     since: /^\d{4}-\d\d-\d\d$/.test(c.since) ? c.since : '' };
 }
 function checkConfig(c, hasToken) {
@@ -34,7 +36,9 @@ const signed = (n) => (n > 0 ? '+' : n < 0 ? '-' : '') + money(Math.abs(n));
 // ---------- ข้อความถึงเถ้าแก่: แยกทีละร้าน หัวข้อสั้น ตัวเลขเดียวต่อหัวข้อ สตางค์เป็นศูนย์ไม่ต้องโชว์ ----------
 const baht = (n) => money(n).replace(/\.00$/, '') + ' บาท';
 function indexText(x) { // เทียบกับเดือนที่ตั้งไว้ ช่วงวันเดียวกัน บอกปีด้วยเพราะเทียบข้ามปีได้
-  if (!x || x.error) return ''; const m = baseName(x.base.to), days = Number(x.base.to.slice(8));
+  if (!x || x.error) return '';
+  if (x.goal) { const d = Number(x.base.to.slice(8)), w = x.diff > 0 ? ['สูงกว่าที่ตั้งไว้', 'มากกว่า'] : x.diff < 0 ? ['ต่ำกว่าที่ตั้งไว้', 'ขาดอีก'] : null; return `\n${x.diff < 0 ? '📉' : '📈'} ดัชนีเทียบยอดที่ตั้งไว้ (วันที่ ${d > 1 ? '1–' : ''}${d})\n${w ? `${w[0]} ${money(Math.abs(x.pct))}%\n${w[1]} ${baht(Math.abs(x.diff))}` : 'เท่ากับที่ตั้งไว้'}\n(ยอดที่ตั้งไว้ ${baht(x.base.net)})\n`; }
+  const m = baseName(x.base.to), days = Number(x.base.to.slice(8));
   const way = x.diff > 0 ? ['ขายดีขึ้น', 'มากกว่าเดิม'] : x.diff < 0 ? ['ขายลดลง', 'น้อยกว่าเดิม'] : null;
   return `\n${x.diff < 0 ? '📉' : '📈'} ดัชนีเทียบเดือน ${m} (วันที่ ${days > 1 ? '1–' : ''}${days})\n${way ? `${way[0]} ${money(Math.abs(x.pct))}%\n${way[1]} ${baht(Math.abs(x.diff))}` : 'ขายเท่าเดิม'}${x.base.empty.length ? `\n(เดือน ${m} ไม่มียอดขายวันที่ ${x.base.empty.join(', ')})` : ''}\n`;
 }
