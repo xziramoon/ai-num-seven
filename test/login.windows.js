@@ -22,6 +22,7 @@ async function go(login, more) { const seen = [], r = await pull({ dir: path.joi
   const ps = `Add-Type -Path '${path.join(__dirname, '..', 'pos', 'PosPull.cs')}' -IgnoreWarnings -ReferencedAssemblies System, System.Core, System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes, WindowsBase
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false); $b = New-Object PosSales.Bot((New-Object PosSales.Ui), [Action[string]]{ param($s) [Console]::WriteLine($s) })
 $b.Pass = 'p@ss|' + [string][char]0x0E44 + [char]0x0E17 + [char]0x0E22; $b.Db = 'DB_4'; $b.Line = 4; try { [void]$b.Took([datetime]'2027-01-15', [datetime]'2027-01-15', (Join-Path $env:TEMP 'seven-take'), 'C-1') } catch { [Console]::WriteLine('END ' + $_.Exception.Message) }`;
+  process.env.SEVEN_COVER = process.env.SEVEN_COVER_TEST || '';
   for (const mode of ['1', '2']) {
   process.env.FAKE_MENU = mode; const out = execFileSync('powershell.exe', ['-NoProfile', '-STA', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { timeout: 240000, stdio: ['ignore', 'pipe', 'inherit'] }).toString(); console.log(out.replace(/^/gm, '   '));
   assert.equal(out.includes('ค้นหารายงาน 4017'), mode === '2'); assert(out.includes('เปิดถูกรายงานแล้ว')); assert(!out.includes('เปิดได้รายงานอื่น')); delete process.env.FAKE_MENU; stop(); console.log('ok  login 4.17 เปิดถูกรายงาน แบบ ' + mode);
