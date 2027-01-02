@@ -11,6 +11,13 @@ function open() {
 }
 function size(w, big) {
   const d = screen.getPrimaryDisplay(), a = d.workArea; w.setBounds(big ? d.bounds : { x: a.x + a.width - 372, y: a.y + a.height - 70, width: 364, height: 62 });
-  w.webContents.executeJavaScript(`document.body.dataset.v=${JSON.stringify(big ? 'big' : 'small')}`).catch(() => {});
+  w.webContents.executeJavaScript(`{document.body.dataset.v=${JSON.stringify(big ? 'big' : 'small')};const v=document.getElementById('work');${big ? 'v.play().catch(()=>{})' : 'v.pause()'}}`).catch(() => {}); // แถบเล็กไม่ต้องเล่นคลิป
 }
-module.exports = { open, size, build, covered, hidden };
+// จบงาน: เล่นคลิปดีใจรอบเดียว
+function done(w) { w.webContents.executeJavaScript(`{const d=document.getElementById('done');d.currentTime=0;d.play().catch(()=>{});document.getElementById('work').pause()}`).catch(() => {}); }
+// คลุมสีแดงล้วนทั้งจอแล้วลองถ่ายภาพจอ ถ้าเห็นสีแดงแปลว่าซ่อนไม่ได้
+async function check(w) {
+  const veil = (on) => w.webContents.executeJavaScript(on ? "document.body.dataset.check='1'" : 'delete document.body.dataset.check'), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  await veil(true); try { await wait(700); return await Promise.race([hidden(), wait(5000).then(() => false)]); } finally { if (!w.isDestroyed()) await veil(false); }
+}
+module.exports = { open, size, done, check, build, covered, hidden };

@@ -108,20 +108,20 @@ function barSize(big) {
 }
 function barDraw(kind, title, sub) {
   if (!bar || bar.isDestroyed()) return; const sec = Math.floor((Date.now() - barAt) / 1000);
-  bar.webContents.executeJavaScript(`(()=>{const a=${JSON.stringify([kind, title, sub, Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')])};document.body.dataset.k=a[0];document.body.dataset.mood={ok:'happy',bad:'sad',pause:'idle'}[a[0]]||'work';for(const[q,v]of[['.t',a[1]],['.s',a[2]],['.c',a[3]]])for(const e of document.querySelectorAll(q))if(e.textContent!==v)e.textContent=v;document.body.dataset.shop=${JSON.stringify(barShop())}})()`).catch(() => {});
+  bar.webContents.executeJavaScript(`(()=>{const a=${JSON.stringify([kind, title, sub, Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')])};document.body.dataset.k=a[0];for(const[q,v]of[['.t',a[1]],['.s',a[2]],['.c',a[3]],['.step',a[2].split(' • กด Esc')[0]]])for(const e of document.querySelectorAll(q))if(e.textContent!==v)e.textContent=v;document.body.dataset.shop=${JSON.stringify(barShop())}})()`).catch(() => {});
 }
 async function barOpen() {
   clearTimeout(barEnd); if (bar && !bar.isDestroyed()) bar.destroy(); barAt = Date.now();
   bar = cover.open();
   barView = ''; barBig = false; lock(bar); const mine = bar; await mine.loadFile(path.join(__dirname, 'ui', 'status.html')); barSize(false); barShow(); if (!mine.isDestroyed()) mine.showInactive(); clearInterval(barTimer); barTimer = setInterval(barShow, 1000);
   if (!auto.c.big || !(FAKE || cover.build() >= 19041)) return; barBig = true; barShow(); if (FAKE) return;
-  await sleep(700); const ok = await Promise.race([cover.hidden(), sleep(5000).then(() => false)]).catch((e) => { log('จอใหญ่: ' + e.message); return false; }); if (!ok) { barBig = false; barShow(); log('เครื่องนี้ใช้จอใหญ่ไม่ได้ ใช้แถบเล็กแทน'); await sleep(300); }
+  const ok = await cover.check(mine).catch((e) => { log('จอใหญ่: ' + e.message); return false; }); if (!ok) { barBig = false; barShow(); log('เครื่องนี้ใช้จอใหญ่ไม่ได้ ใช้แถบเล็กแทน'); await sleep(300); }
 }
 const barShop = () => !northOn() ? '' : live.text.startsWith('ร้านเหนือ') ? 'north' : 'home';
 const pausing = () => /(^|: )พัก/.test(live.text);
 function barShow() { if (busy) barSize(barBig && !pausing()); if (busy) barDraw(pausing() ? 'pause' : 'work', pausing() ? 'พักอยู่ เดี๋ยวทำต่อเอง' : 'ไอ้หนุ่มเซเว่นกำลังทำงาน', live.text + (pausing() ? '' : ' • กด Esc เพื่อหยุด')); }
 function barClose() { // จบงาน: โชว์ผลค้างไว้ให้เห็นก่อนปิด
-  clearInterval(barTimer); if (!bar || bar.isDestroyed()) return; const ok = live.mood === 'happy', big = ok && barBig; barSize(big); barDraw(ok ? 'ok' : 'bad', ok ? 'เสร็จแล้ว' : 'ยังไม่สำเร็จ', live.text);
+  clearInterval(barTimer); if (!bar || bar.isDestroyed()) return; const ok = live.mood === 'happy', big = ok && barBig; barSize(big); if (big) cover.done(bar); barDraw(ok ? 'ok' : 'bad', ok ? 'เสร็จแล้ว' : 'ยังไม่สำเร็จ', live.text);
   const mine = bar; barEnd = setTimeout(() => { if (!mine.isDestroyed()) mine.destroy(); }, big ? 3500 : ok ? 6000 : 15000);
 }
 // แถบเตือนก่อนใช้เมาส์ ขยับเมาส์หรือกดปุ่มใดก็ได้เพื่อเลื่อน
