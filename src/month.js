@@ -36,10 +36,10 @@ const base = (b) => ({ from: b + '-01', to: addDays(first(addDays(b + '-28', 5))
 // วันสุดท้ายของเดือนฐานที่เอามาเทียบ: เลขวันเดียวกับเมื่อวาน · ว่าง = ยอดที่รายงานอยู่ในเดือนฐานหรือก่อนหน้า ไม่มีอะไรให้เทียบ
 const cut = (day, g) => day <= g.to ? '' : g.to.slice(0, 8) + String(Math.min(Number(g.to.slice(8)), Number(day.slice(8)))).padStart(2, '0');
 // เดือนที่เลือกได้: 36 เดือนก่อนเดือนนี้ และเดือนที่ตั้งไว้อยู่แล้ว
-function choices(today, now) { const r = []; let k = first(today); for (let i = 0; i < 36; i++) { k = first(addDays(k, -1)); r.push(k.slice(0, 7)); } if (now !== 'custom' && !r.includes(now)) r.push(now); return [['custom', 'ใส่จำนวนเอง'], ...r.map((b) => [b, baseName(b)])]; }
-// เทียบกับยอดที่เจ้าของตั้งเอง: ต่อเดือนเฉลี่ยตามจำนวนวันของเดือนนั้น ต่อวันคูณจำนวนวัน · shop = home หรือ north (ร้านเหนือเทียบกับยอดหลังหักเบิก)
+function choices(today, now) { const r = []; let k = first(today); for (let i = 0; i < 36; i++) { k = first(addDays(k, -1)); r.push(k.slice(0, 7)); } if (!r.includes(now)) r.push(now); return r.map((b) => [b, baseName(b)]); }
+// เทียบกับยอดที่เจ้าของตั้งเอง: เป็นยอดทั้งเดือน เฉลี่ยตามจำนวนวันที่ขายไปแล้ว · shop = home หรือ north (ร้านเหนือเทียบกับยอดหลังหักเบิก)
 function goal(c, t, shop) {
-  const a = c.goal[shop]; if (!a) return null; const n = Number(t.to.slice(8)), all = Number(addDays(first(addDays(first(t.to), 32)), -1).slice(8)), b = Math.round(c.goal.unit === 'day' ? sat(a) * n : sat(a) * n / all) / 100, diff = (sat(t.net) - sat(b)) / 100;
+  const a = c.goal[shop]; if (!a) return null; const n = Number(t.to.slice(8)), all = Number(addDays(first(addDays(first(t.to), 32)), -1).slice(8)), b = Math.round(sat(a) * n / all) / 100, diff = (sat(t.net) - sat(b)) / 100;
   return { goal: true, base: { from: t.from, to: t.to, net: b, empty: [] }, diff, pct: Math.round(diff / b * 10000) / 100 };
 }
 function index(days, t, g) {

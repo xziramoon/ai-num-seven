@@ -11,7 +11,7 @@ const thai = (k) => { const [y, m, d] = k.split('-').map(Number); return `วั
 const hm = (m) => `${p2(Math.floor(m / 60))}:${p2(m % 60)}`;
 const money = (n) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const amount = (v) => { const n = Math.round(Number(String(v ?? '').replace(/[,\s]/g, '')) * 100) / 100; return n > 0 && n <= 1e9 ? n : 0; }; // ยอดที่เจ้าของตั้งเอง 0 = ไม่ได้ตั้ง
-const baseOk = (b) => b === 'custom' || /^20\d\d-(0[1-9]|1[0-2])$/.test(b || ''), baseName = (b) => `${MONTHS[Number(b.slice(5, 7)) - 1]} ${Number(b.slice(0, 4)) + 543}`; // เดือนที่ใช้เทียบดัชนี ตั้งได้ในหน้าตั้งค่า
+const baseOk = (b) => /^20\d\d-(0[1-9]|1[0-2])$/.test(b || ''), baseName = (b) => `${MONTHS[Number(b.slice(5, 7)) - 1]} ${Number(b.slice(0, 4)) + 543}`; // เดือนที่ใช้เทียบดัชนี ตั้งได้ในหน้าตั้งค่า
 const idOk = s => /^U[0-9a-f]{32}$/.test(s || '');
 function cleanConfig(c = {}) {
   c = c || {};
@@ -21,7 +21,7 @@ function cleanConfig(c = {}) {
   const from = int(c.from, 1439, 450), to = int(c.to, 1439, 1200);
   return { schema: 2, owner, auto: !!owner && c.auto === true && to >= from + 30,
     from, to, idle: int(c.idle, 60, 5) || 5, day: 'yesterday', base: baseOk(c.base) ? c.base : '2026-09', big: c.big !== false,
-    goal: { unit: c.goal?.unit === 'day' ? 'day' : 'month', home: amount(c.goal?.home), north: amount(c.goal?.north) },
+    own: c.own === true, goal: { home: amount(c.goal?.home), north: amount(c.goal?.north) },
     since: /^\d{4}-\d\d-\d\d$/.test(c.since) ? c.since : '' };
 }
 function checkConfig(c, hasToken) {

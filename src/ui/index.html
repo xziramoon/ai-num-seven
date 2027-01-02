@@ -41,8 +41,10 @@
 <div id="howrow"><p id="how">เพิ่มหนุ่มเซเว่นเป็นเพื่อนจากไลน์ที่จะให้รับยอด พิมพ์ <b>id</b> ในแชต แล้วเอารหัสที่ขึ้นต้นด้วย U มาวางช่องล่าง</p><button type="button" id="friend">เพิ่มเพื่อน</button></div>
 <label>รหัส U ของไลน์ที่รับยอด<input id="owner" type="password" required pattern="U[0-9a-f]{32}" autocomplete="off"></label>
 <label class="ck" id="verify"><input type="checkbox" id="confirm"> ยืนยันว่าจะส่งยอดเข้าไลน์นี้</label>
-<label>ดัชนีเทียบกับ (ใช้ทั้ง 2 สาขา)<select id="base"></select></label>
-<div id="goalBox" hidden><div class="grid g3"><label>ยอดวงเวียน (บาท)<input id="goalHome" inputmode="decimal" maxlength="16" autocomplete="off"></label><label>ยอดร้านเหนือ (บาท)<input id="goalNorth" inputmode="decimal" maxlength="16" autocomplete="off" placeholder="ว่าง = ไม่เทียบ"></label><label>เป็นยอดต่อ<select id="goalUnit"><option value="month">เดือน</option><option value="day">วัน</option></select></label></div><p id="goalNote"></p></div>
+<h2>ดัชนี (ใช้ทั้ง 2 สาขา)</h2>
+<label class="ck"><input id="byMonth" type="checkbox"> ใช้ยอดขายตามเดือนเป็นตัวเทียบ</label>
+<label id="baseBox">เทียบกับเดือน<select id="base"></select></label>
+<div id="goalBox" hidden><div class="grid"><label>จำนวนของวงเวียน (บาท)<input id="goalHome" inputmode="decimal" maxlength="16" autocomplete="off"></label><label>จำนวนของร้านเหนือ (บาท)<input id="goalNorth" inputmode="decimal" maxlength="16" autocomplete="off" placeholder="ว่าง = ไม่เทียบ"></label></div><p id="goalNote"></p></div>
 <label class="ck"><input id="big" type="checkbox"> ขึ้นจอใหญ่ตอนกำลังทำงาน</label>
 <label class="ck"><input id="boot" type="checkbox"> เปิดแอปเองเมื่อเข้า Windows</label>
 <label class="ck"><input id="posOn" type="checkbox"> เปิด Sea &amp; Hill และล็อกอินเอง ถ้ายังไม่ได้เปิด</label>

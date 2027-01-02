@@ -188,7 +188,7 @@ async function doYear(day) {
 }
 // เดือนฐานตามหน้าตั้งค่า ดึงครั้งเดียวแล้วจำไว้ ไม่ได้ก็ส่งยอดตามปกติ แล้วลองใหม่รอบหน้า
 async function doIndex(day) {
-  if (auto.c.base === 'custom') { last.month.index = month.goal(auto.c, last.month, 'home'); return null; }
+  if (auto.c.own) { last.month.index = month.goal(auto.c, last.month, 'home'); return null; }
   const g = month.base(auto.c.base), { from, to } = g; if (day <= to) return null; const base = month.load(store.read(file('base.json')));
   if (month.missing(base, to).length) {
     const say = (m) => refresh('work', `ยอด ${g.name} (ใช้เทียบดัชนี): ${m}`); log(`ยอดฐาน ${from} ถึง ${to} จาก CSV`); say('กำลังดึง');
@@ -200,7 +200,7 @@ async function doIndex(day) {
 }
 // เปลี่ยนเดือนที่เทียบ: คิดใหม่จากยอดที่จำไว้ ถ้ายังไม่เคยดึงเดือนนั้นให้ดึงยอดใหม่ก่อน (ห้ามค้างดัชนีของเดือนเดิม)
 function rebase() {
-  if (auto.c.base === 'custom') { if (last?.month && !last.month.error) last.month.index = month.goal(auto.c, last.month, 'home'); if (north && !north.error) north.index = month.goal(auto.c, north.month, 'north'); return; }
+  if (auto.c.own) { if (last?.month && !last.month.error) last.month.index = month.goal(auto.c, last.month, 'home'); if (north && !north.error) north.index = month.goal(auto.c, north.month, 'north'); return; }
   const g = month.base(auto.c.base), fix = (x) => x && x.error ? { error: 'เปลี่ยนไปเทียบ ' + g.name + ' แล้ว กดดึงยอดใหม่' } : x;
   if (last?.month && !last.month.error) last.month.index = fix(month.index(month.load(store.read(file('base.json'))), last.month, g));
   if (north && !north.error) north.index = fix(month.northIndex(northHeld(), north, g));
@@ -213,7 +213,7 @@ const northOpen = () => fs.existsSync(file('north-open.json')); // หน้า�
 function setHome(ok) { if (ok) { fs.rmSync(file('north-open.json'), { force: true }); log('หน้าล็อกอินกลับเป็นวงเวียนแล้ว'); } else store.write(file('north-open.json'), { at: new Date().toISOString() }); }
 async function doNorth(day) { // คืน {ok} หรือ {ok:false,kind,msg}
   const c = posCfg(), from = month.first(day), say = (m) => refresh('work', m.startsWith('ร้านเหนือ') ? m : 'ร้านเหนือ: ' + m); north = null; log(`ร้านเหนือ ${from} ถึง ${day}`); await barOpen().catch((e) => log('แถบสถานะ: ' + e.message)); if (win && win.isVisible()) win.minimize(); say('กำลังดึง');
-  const held = northHeld(), own = auto.c.base === 'custom', g = own ? null : month.base(auto.c.base), cut = own ? '' : month.cut(day, g), base = cut ? { ...g, cut, sales: month.missing(held.days, g.to).length > 0, take: !Number.isFinite(held.take[cut]) } : null, need = base && (base.sales || base.take) ? base : null;
+  const held = northHeld(), own = auto.c.own, g = own ? null : month.base(auto.c.base), cut = own ? '' : month.cut(day, g), base = cut ? { ...g, cut, sales: month.missing(held.days, g.to).length > 0, take: !Number.isFinite(held.take[cut]) } : null, need = base && (base.sales || base.take) ? base : null;
   const r = FAKE ? { ok: true, from, rows: [{ date: day, net: 30000 }], net: 100000, take: { day: 4000, month: 15000 }, base: own ? null : { error: '', sales: { from: g.from, to: g.to, rows: [{ date: g.from, net: 60000, goods: 60000, discount: 0 }] }, take: 10000 } } : await posPull({ day, from, csv: true, north: true, base: need, out: results(), onStage: (m) => { log(m); say(m); }, onHome: setHome });
   if (northOpen()) notify('เช็กก่อนล็อกอิน Sea & Hill', 'หน้าล็อกอินอาจค้างเป็นรหัสร้านเหนือ ต้องเป็น ' + c.code);
   if (!r.ok) { log('ร้านเหนือไม่ได้: ' + r.msg + (r.image ? ' ภาพ: ' + path.basename(r.image) : '')); north = { date: day, error: r.msg }; return { ok: false, kind: r.kind, msg: 'ร้านเหนือ: ' + r.msg }; }
@@ -314,8 +314,8 @@ function ipc() {
     const pos = a.pos && {on:!!a.pos.on, pass:String(a.pos.pass || ''), db:String(a.pos.db || '').trim(), line:Number(a.pos.line), code:String(a.pos.code || '').trim(), north:String(a.pos.north || '').trim(), take:String(a.pos.take || '').trim(), northPass:eng(String(a.pos.northPass || ''))}, typed = pos && pos.pass; if (pos) pos.pass = eng(pos.pass); const badPos = pos && checkPos(pos);
     if (badPos) return {error:badPos};
     if (!month.choices(key(new Date()), auto.c.base).some(([b]) => b === c.base)) return {error:'เลือกเดือนที่ใช้เทียบอีกครั้ง'};
-    const typedGoal = (k) => String(a.cfg.goal?.[k] ?? '').trim(); if (c.base === 'custom' && (!c.goal.home || (Number(typedGoal('north').replace(/,/g, '')) !== 0 && !c.goal.north))) return {error:'ใส่ยอดที่จะใช้เทียบเป็นตัวเลขมากกว่า 0'};
-    const changed = c.owner !== auto.c.owner, moved = JSON.stringify([c.base, c.goal]) !== JSON.stringify([auto.c.base, auto.c.goal]), retest = changed || !!token;
+    const typedGoal = (k) => String(a.cfg.goal?.[k] ?? '').trim(); if (c.own && (!c.goal.home || (Number(typedGoal('north').replace(/,/g, '')) !== 0 && !c.goal.north))) return {error:'ใส่ยอดที่จะใช้เทียบเป็นตัวเลขมากกว่า 0'};
+    const changed = c.owner !== auto.c.owner, moved = JSON.stringify([c.own, c.base, c.goal]) !== JSON.stringify([auto.c.own, auto.c.base, auto.c.goal]), retest = changed || !!token;
     if (changed) c.auto = false;
     if (changed && !a.confirmOwner) return {error:'ติ๊กยืนยันไลน์ที่รับยอดก่อน'};
     if (!c.since || changed) c.since = yesterday();
@@ -325,7 +325,7 @@ function ipc() {
       if (token) setToken(token);
       if (pos) setPos(pos);
       store.write(file('settings.json'), c);
-      auto.c = c; if (moved) { log('เปลี่ยนยอดที่ใช้เทียบเป็น ' + c.base); rebase(); }
+      auto.c = c; if (moved) { log('เปลี่ยนยอดที่ใช้เทียบเป็น ' + (c.own ? 'จำนวนที่ใส่เอง' : c.base)); rebase(); }
       if (a.confirmSettings && auto.s.pause) { delete auto.s.pause; auto.save(); }
       if (!FAKE && !!a.boot !== bootOn()) app.setLoginItemSettings({openAtLogin:!!a.boot,...loginOpt});
     } catch (e) { return {error:e.message}; }
