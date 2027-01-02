@@ -1,12 +1,8 @@
 'use strict';
-// จอใหญ่ต้องไม่ติดในภาพที่บอทถ่ายจากจอ: Windows 10 รุ่น 2004 (19041) ขึ้นไปซ่อนได้ และลองถ่ายดูจริงก่อนใช้ทุกครั้ง
-const { BrowserWindow, desktopCapturer, screen } = require('electron'), os = require('os');
-const build = () => process.platform === 'win32' ? Number(os.release().split('.')[2]) || 0 : 0;
-// ภาพที่ถ่ายได้เป็นสีของจอใหญ่ หรือดำเกือบทั้งจอ = ซ่อนไม่ได้
-function covered(buf) { let n = 0; const all = buf.length / 4; for (let i = 0; i < buf.length; i += 4) { const b = buf[i], g = buf[i + 1], r = buf[i + 2]; if ((r < 12 && g < 12 && b < 12) || (r > 90 && g < 60 && b < 60)) n++; } return !all || n / all > .5; }
-async function hidden() { const s = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 320, height: 180 } }), id = String(screen.getPrimaryDisplay().id), one = s.find((x) => x.display_id === id) || s[0]; return !!one && !covered(one.thumbnail.toBitmap()); }
+// จอใหญ่ตอนบอททำงาน: คลิกทะลุได้ ขอให้ Windows ซ่อนจากภาพถ่ายหน้าจอ ถ้าซ่อนไม่ได้ PosPull.Cover จะเลื่อนหลบเองตอนถ่าย
+const { BrowserWindow, screen } = require('electron');
 function open() {
-  const a = screen.getPrimaryDisplay().workArea, w = new BrowserWindow({ x: a.x + a.width - 372, y: a.y + a.height - 70, width: 364, height: 62, frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, focusable: false, show: false, enableLargerThanScreen: true, backgroundColor: '#2a100e', webPreferences: { sandbox: true, contextIsolation: true } });
+  const a = screen.getPrimaryDisplay().workArea, w = new BrowserWindow({ x: a.x + a.width - 372, y: a.y + a.height - 70, width: 364, height: 62, frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, focusable: false, show: false, enableLargerThanScreen: true, backgroundColor: '#2a100e', webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } });
   w.setContentProtection(true); w.setIgnoreMouseEvents(true); w.setAlwaysOnTop(true, 'screen-saver'); return w;
 }
 function size(w, big) {
@@ -15,9 +11,10 @@ function size(w, big) {
 }
 // จบงาน: เล่นคลิปดีใจรอบเดียว
 function done(w) { w.webContents.executeJavaScript(`{const d=document.getElementById('done');d.currentTime=0;d.play().catch(()=>{});document.getElementById('work').pause()}`).catch(() => {}); }
-// คลุมสีแดงล้วนทั้งจอแล้วลองถ่ายภาพจอ ถ้าเห็นสีแดงแปลว่าซ่อนไม่ได้
-async function check(w) {
-  const veil = (on) => w.webContents.executeJavaScript(on ? "document.body.dataset.check='1'" : 'delete document.body.dataset.check'), wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  await veil(true); try { await wait(700); return await Promise.race([hidden(), wait(5000).then(() => false)]); } finally { if (!w.isDestroyed()) await veil(false); }
+const id = (w) => { const b = w.getNativeWindowHandle(); return String(b.length >= 8 ? b.readBigUInt64LE(0) : b.readUInt32LE(0)); };
+// คลิปเดินอยู่ไหม: คืน { ok, text } ไว้ลง log และโชว์ตอนกดทดลอง
+async function film(w) {
+  const q = () => w.webContents.executeJavaScript("(()=>{const v=document.getElementById('work');return {t:v.currentTime,paused:v.paused,err:v.error?v.error.code+' '+v.error.message:'',ready:v.readyState,drop:v.getVideoPlaybackQuality().droppedVideoFrames}})()");
+  const a = await q(); await new Promise((r) => setTimeout(r, 1500)); const b = await q(), g = w.getBounds(); return { ok: b.t !== a.t && !b.err, text: `${g.width}x${g.height} คลิป ${a.t.toFixed(1)}→${b.t.toFixed(1)} ready ${b.ready} ตกเฟรม ${b.drop}${b.paused ? ' หยุดอยู่' : ''}${b.err ? ' ผิดพลาด ' + b.err : ''}` };
 }
-module.exports = { open, size, done, check, build, covered, hidden };
+module.exports = { open, size, done, id, film };

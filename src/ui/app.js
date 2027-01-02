@@ -127,6 +127,7 @@ $('delYes').onclick = async () => { $('confirmDel').close(); const r = await api
 $('pull').onclick = async () => { const r = await api.pull(); if (r.error) say(r.error); };
 $('recount').onclick = async () => { const r = await api.recount(); if (r.error) say(r.error); };
 $('northGo').onclick = async () => { const r = await api.north(); if (r.error) say(r.error); };
+$('tryBig').onclick = async e => { e.preventDefault(); const r = await api.tryBig(); say(r.error || 'จอใหญ่ใช้ได้'); };
 $('steps').onclick = async () => { const r = await api.steps(); if (r.error) say(r.error); };
 $('northSend').onclick = () => sendTicket(api.previewNorth);
 $('send').onclick = () => sendTicket(api.preview);

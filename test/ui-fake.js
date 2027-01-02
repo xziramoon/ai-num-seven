@@ -52,6 +52,7 @@ app.whenReady().then(async()=>{
   await run("$('goalHome').value='1000'; $('goalNorth').value='2,000'; $('goalHome').oninput(); $('settings').scrollTop=0"); if (process.env.SHOT) { await new Promise(r=>setTimeout(r,300)); require('fs').writeFileSync(process.env.SHOT+'5.png',(await win.webContents.capturePage()).toPNG()); }
   await run("$('settings').requestSubmit()"); await wait("state.cfg.own && $('settings').hidden && $('index').textContent.includes('ยอดที่ตั้งไว้') && $('north').textContent.includes('ดัชนี')"); assert((await run("api.previewNorth().then(x=>x.text)")).includes('ยอดที่ตั้งไว้'));
   await pick('2026-09');
+  await run("$('tryBig').click()"); await wait("state.status.text.includes('ทดลองจอใหญ่')"); await wait("!state.busy && $('say').textContent.includes('จอใหญ่ใช้ได้')");
   await run("$('northGo').click()"); await wait("!state.busy && $('say').textContent.includes('ยังไม่ได้ส่ง')"); assert(await run("state.history.length===2 && $('net').textContent.includes('12,345')"));
   await run("$('northSend').click()"); await wait("$('confirmSend').open && $('again').textContent.includes('ร้านเหนือวันนี้เคยส่ง') && !$('text').textContent.includes('วงเวียน\\n')"); await run("$('ok').click()"); await wait("!state.busy && $('say').textContent.includes('ส่งยอดร้านเหนือ')");
   await run("$('send').click()"); // ส่งซ้ำได้ แต่ต้องเตือน

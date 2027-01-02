@@ -60,4 +60,4 @@ summary{cursor:pointer;font-weight:700;color:#b3201c;padding:6px 0}
 /* หน้ายอดขายมีหลายบรรทัด บีบให้เหลือที่ให้ประวัติ */
 #net{line-height:1}#net+#sub{min-height:20px}#status{margin-bottom:8px;padding:5px 12px}#home .two{gap:8px}#home .two button{min-height:36px;padding:3px 12px}#info{margin-top:10px;padding-top:7px}#history{margin-top:4px;min-height:58px}#northrow{margin-bottom:10px}#home nav{margin-bottom:10px}
 #connrow{min-height:0}#test{min-height:28px}#recount,#northrow button{min-height:28px;padding:1px 12px}
-#goalBox .grid{margin:0}#goalNote{margin:4px 0 0;font-size:14px;color:#735450}
+#goalBox .grid{margin:0}#tryBig{border:0;background:none;color:#b3201c;text-decoration:underline;padding:2px 6px;font-size:14px}#goalNote{margin:4px 0 0;font-size:14px;color:#735450}

@@ -18,6 +18,32 @@ using System.Windows.Automation;
 namespace PosSales {
   public class StopException : Exception { public StopException(string m) : base(m) { } }
   public class UserStop : StopException { public UserStop(string m) : base(m) { } } // คนใช้เครื่องอยู่
+  // จอใหญ่ของแอป (SEVEN_COVER = เลขหน้าต่าง): ถ้า Windows เครื่องนี้ซ่อนจากภาพถ่ายไม่ได้ ให้เลื่อนหลบออกนอกจอชั่วครู่ตอนถ่าย แล้วเลื่อนกลับ
+  public static class Cover {
+    [StructLayout(LayoutKind.Sequential)] struct R { public int L, T, Ri, B; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int t, uint f);
+    [DllImport("dwmapi.dll")] static extern int DwmFlush();
+    static IntPtr h; static bool read; public static string Mode = ""; public static Action<string> Log = null; // Mode: ว่าง = ยังไม่ได้ลอง, hidden = ซ่อนได้, dodge = ต้องหลบ
+    static bool Big(out R r) {
+      r = new R(); if (!read) { read = true; long v; if (long.TryParse(Environment.GetEnvironmentVariable("SEVEN_COVER") ?? "", out v)) h = new IntPtr(v); }
+      if (h == IntPtr.Zero || !IsWindowVisible(h) || !GetWindowRect(h, out r)) return false; Rectangle s = Screen.PrimaryScreen.Bounds; return (long)(r.Ri - r.L) * (r.B - r.T) * 2 > (long)s.Width * s.Height;
+    }
+    static void Move(int x, int y) { SetWindowPos(h, IntPtr.Zero, x, y, 0, 0, 0x15); try { DwmFlush(); DwmFlush(); } catch { } Thread.Sleep(80); }
+    static void Copy(Bitmap b, Rectangle r) { using (Graphics g = Graphics.FromImage(b)) g.CopyFromScreen(r.X, r.Y, 0, 0, r.Size); }
+    static Color[] Look() { Rectangle s = Screen.PrimaryScreen.Bounds; Color[] c = new Color[32 * 18]; using (Bitmap b = new Bitmap(s.Width, s.Height, PixelFormat.Format32bppArgb)) { Copy(b, s); for (int i = 0; i < c.Length; i++) c[i] = b.GetPixel((i % 32 * 2 + 1) * s.Width / 64, (i / 32 * 2 + 1) * s.Height / 36); } return c; }
+    public static void Take(Bitmap b, Rectangle r) {
+      R at; if (!Big(out at)) { Copy(b, r); return; }
+      if (Mode == "") { // ถ่ายตอนมีจอใหญ่กับตอนเลื่อนออก ถ้าต่างกันมากแปลว่าจอใหญ่ติดในภาพ
+        Color[] on = Look(), off; Move(-32000, at.T); try { off = Look(); } finally { Move(at.L, at.T); }
+        int d = 0; for (int i = 0; i < on.Length; i++) if (Math.Abs(on[i].R - off[i].R) + Math.Abs(on[i].G - off[i].G) + Math.Abs(on[i].B - off[i].B) > 45) d++;
+        Mode = d * 5 > on.Length ? "dodge" : "hidden"; if (Log != null) Log("จอใหญ่: " + (Mode == "dodge" ? "เลื่อนหลบตอนถ่ายภาพ" : "ซ่อนจากภาพถ่ายได้") + " ต่าง " + d * 100 / on.Length + "%");
+      }
+      if (Mode == "hidden") { Copy(b, r); return; }
+      Move(-32000, at.T); try { Copy(b, r); } finally { Move(at.L, at.T); }
+    }
+  }
   public class Nudge : StopException { public bool Used; public Nudge(bool used) : base("มีคนใช้เมาส์หรือคีย์บอร์ด") { Used = used; } } // พักแล้วทำต่อเอง
   public class NotReady : StopException { public NotReady(string m) : base(m) { } } // POS ยังไม่พร้อม
   public class BadLogin : StopException { public BadLogin(string m) : base(m) { } } // รหัสหรือฐานข้อมูลผิด ห้ามลองซ้ำเอง
@@ -624,8 +650,8 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
     public virtual void Reset() { ShowWindow(main, 6); Thread.Sleep(400); Front(); } // ย่อแล้วขยาย เมนูที่ค้างอยู่จะปิด
     public virtual bool Enabled() { return IsWindowEnabled(main); }
     public virtual Rectangle Main() { RECT r; GetWindowRect(main, out r); return Rectangle.Intersect(Rectangle.FromLTRB(r.L, r.T, r.R, r.B), Screen.FromHandle(main).WorkingArea); }
-    public virtual Bitmap Grab() { Rectangle r = Main(); Bitmap b = new Bitmap(r.Width, r.Height, PixelFormat.Format32bppArgb); using (Graphics g = Graphics.FromImage(b)) g.CopyFromScreen(r.X, r.Y, 0, 0, r.Size); return b; }
-    public virtual Bitmap Screenshot() { Rectangle r = Screen.FromHandle(main).Bounds; Bitmap b = new Bitmap(r.Width, r.Height, PixelFormat.Format32bppArgb); using (Graphics g = Graphics.FromImage(b)) g.CopyFromScreen(r.X, r.Y, 0, 0, r.Size); return b; }
+    public virtual Bitmap Grab() { Rectangle r = Main(); Bitmap b = new Bitmap(r.Width, r.Height, PixelFormat.Format32bppArgb); Cover.Take(b, r); return b; }
+    public virtual Bitmap Screenshot() { Rectangle r = Screen.FromHandle(main).Bounds; Bitmap b = new Bitmap(r.Width, r.Height, PixelFormat.Format32bppArgb); Cover.Take(b, r); return b; }
     protected FileDialog box;
     public virtual void Watch() { int id; GetWindowThreadProcessId(main, out id); box = new FileDialog(id); }
     public virtual bool SaveReady() { return box.Ready(); }
@@ -707,7 +733,7 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
     public virtual string User() { try { AutomationElement e = Field("รหัสผู้ใช้:"); object v; return e == null ? null : e.TryGetCurrentPattern(ValuePattern.Pattern, out v) ? ((ValuePattern)v).Current.Value : e.Current.Name; } catch (ElementNotAvailableException) { return null; } }
     IntPtr Box(string under) { try { AutomationElement e = Field(under); return e != null && e.Current.IsPassword == (under == "รหัสผ่าน:") ? new IntPtr(e.Current.NativeWindowHandle) : IntPtr.Zero; } catch (ElementNotAvailableException) { return IntPtr.Zero; } }
     IntPtr passBox; public virtual bool BoxClear(string under) { passBox = Box(under); if (passBox == IntPtr.Zero) return false; Notice.English(passBox); return Notice.Put(passBox, ""); }
-    public virtual Bitmap Shot(Rectangle r) { Bitmap b = new Bitmap(r.Width, r.Height, PixelFormat.Format32bppArgb); using (Graphics g = Graphics.FromImage(b)) g.CopyFromScreen(r.X, r.Y, 0, 0, r.Size); return b; }
+    public virtual Bitmap Shot(Rectangle r) { Bitmap b = new Bitmap(r.Width, r.Height, PixelFormat.Format32bppArgb); Cover.Take(b, r); return b; }
     // กดแป้นจริงทีละตัว (ไม่ใช้กับรหัสผ่าน) ไม่ขึ้นกับภาษาแป้น \t = Tab \r = Enter · พิมพ์เฉพาะตอนหน้าต่าง POS อยู่หน้าสุด
     [StructLayout(LayoutKind.Sequential)] struct KEYBD { public ushort vk, scan; public uint flags, time; public UIntPtr extra; public uint pad1, pad2; }
     [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public KEYBD ki; }
@@ -1001,6 +1027,7 @@ r2 9 6 ff853c2585ffe63cfff325e6cc51ffff51cce600a3bf3cccffbf51a300e6ffffff6363fff
       try {
         try { SetProcessDPIAware(); } catch (EntryPointNotFoundException) { }
         DateTime f = DateTime.ParseExact(from, "yyyy-MM-dd", CultureInfo.InvariantCulture), d = DateTime.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture); Ui ui = new Ui(); string steps = north ? Path.Combine(Path.GetFullPath(dir), "north-steps") : null; int no = 0; if (steps != null) try { if (Directory.Exists(steps)) Directory.Delete(steps, true); Directory.CreateDirectory(steps); } catch (IOException) { steps = null; } catch (UnauthorizedAccessException) { steps = null; }
+        Cover.Log = delegate(string s) { o.WriteLine("{\"t\":\"note\",\"mode\":" + Q(Cover.Mode) + ",\"msg\":" + Q(s) + "}"); };
         bot = new Bot(ui, delegate(string s) { o.WriteLine("{\"t\":\"stage\",\"msg\":" + Q(s) + "}"); if (steps == null || no > 300) return; try { no++; using (Bitmap b = ui.Screenshot()) b.Save(Path.Combine(steps, no.ToString("000") + ".jpg"), ImageFormat.Jpeg); File.AppendAllText(Path.Combine(steps, "steps.txt"), no.ToString("000") + " " + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + " " + s + "\r\n", Encoding.UTF8); } catch (Exception) { } });
         if (login) { string[] a = (Console.In.ReadLine() ?? "").Split('|'); if (a.Length != 7) throw new StopException("รับข้อมูลล็อกอินไม่ได้"); bot.Pass = a[0] == "" ? null : B64(a[0]); bot.Db = B64(a[1]); bot.Line = int.Parse(a[2], CultureInfo.InvariantCulture); bot.Code = a[3] == "" ? null : B64(a[3]); np = B64(a[4]); nc = B64(a[5]); cust = B64(a[6]); }
         if (csv) { bot.LoadMs = 150000; bot.Csv = Path.Combine(Path.GetFullPath(dir), (north ? "north-" : "month-") + day + "-" + DateTime.Now.ToString("HHmmss", CultureInfo.InvariantCulture)); if (!string.IsNullOrEmpty(cut)) { bot.Cut = DateTime.ParseExact(cut, "yyyy-MM-dd", CultureInfo.InvariantCulture); bot.NeedSales = needSales; bot.NeedTake = needTake; } if (north) bot.Other(f, d, np, nc, cust, delegate(bool ok) { o.WriteLine("{\"t\":\"home\",\"ok\":" + (ok ? "true" : "false") + "}"); }); else bot.Run(f, d); o.WriteLine("{\"t\":\"csv\",\"file\":" + Q(bot.CsvFile) + (north ? ",\"day\":" + Q(bot.TakeDay) + ",\"month\":" + Q(bot.TakeMonth) + ",\"baseSales\":" + Q(bot.BaseSales ?? "") + ",\"baseTake\":" + Q(bot.BaseTake ?? "") : "") + "}"); return 0; }

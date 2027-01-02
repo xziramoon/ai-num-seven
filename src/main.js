@@ -4,6 +4,7 @@ const path = require('path'), fs = require('fs'), crypto = require('crypto');
 const { Auto, key, addDays, thai, hm, money, message, northMessage, nkey, label, spanText, signed, yearSpan, yearNote, cleanConfig, checkConfig, recipients } = require('./auto');
 const month = require('./month'), line = require('./line'), store = require('./store'), { pull } = require('./puller'), { createUpdater } = require('./updater'), { eng } = require('./eng');
 const NAME = 'ไอ้หนุ่มเซเว่น', TICK_MS = 10000, FAKE = !app.isPackaged && process.env.SEVEN_FAKE; // FAKE ใช้ตอนทดสอบเท่านั้น
+app.commandLine.appendSwitch('disable-accelerated-video-decode'); // คลิปเล็ก ถอดด้วย CPU ชัวร์กว่าไดรเวอร์จอเก่า
 if (FAKE) app.setPath('userData', fs.mkdtempSync(path.join(app.getPath('temp'), 'seven-fake-')));
 let win, warnWin, tray, auto, upd = null, busy = false, quitting = false, locked = false, last = null, live = { mood: 'idle', text: '' };
 let conn = null, toName = ''; // ผลต่อ LINE ล่าสุด
@@ -37,7 +38,7 @@ function fixPos() { // รหัสที่บันทึกไว้ก่อ
 async function posPull(o) {
   const c = posCfg(); let login = null;
   if (c) { let pass = ''; if (!c.bad) try { pass = safeStorage.decryptString(fs.readFileSync(file('pos-pass.bin'))); } catch (e) { log('เปิดรหัส Sea & Hill ไม่ได้ ให้ใส่ใหม่'); } login = { pass, db: c.db, line: c.line, code: c.code }; if (o.north) { login.north = c.north; login.take = c.take; login.northPass = pass; if (fs.existsSync(file('north-pass.bin'))) try { login.northPass = safeStorage.decryptString(fs.readFileSync(file('north-pass.bin'))); } catch (e) { log('เปิดรหัสร้านเหนือไม่ได้ ใช้รหัสเดียวกับวงเวียน'); } } }
-  const r = await pull({ dir: posDir, login, ...o });
+  const r = await pull({ dir: posDir, login, cover: bar && !bar.isDestroyed() && barBig ? cover.id(bar) : '', onNote: log, ...o });
   if (r.kind === 'login' && o.north) { store.write(file('pos.json'), { ...c, northBad: r.msg }); notify(NAME, 'ร้านเหนือ: ' + r.msg); }
   else if (r.kind === 'login') { store.write(file('pos.json'), { ...c, bad: r.msg }); r.msg += ' • หยุดล็อกอินเองแล้ว แก้ในหน้าตั้งค่า'; notify(NAME, r.msg); }
   return r;
@@ -110,12 +111,12 @@ function barDraw(kind, title, sub) {
   if (!bar || bar.isDestroyed()) return; const sec = Math.floor((Date.now() - barAt) / 1000);
   bar.webContents.executeJavaScript(`(()=>{const a=${JSON.stringify([kind, title, sub, Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')])};document.body.dataset.k=a[0];for(const[q,v]of[['.t',a[1]],['.s',a[2]],['.c',a[3]],['.step',a[2].split(' • กด Esc')[0]]])for(const e of document.querySelectorAll(q))if(e.textContent!==v)e.textContent=v;document.body.dataset.shop=${JSON.stringify(barShop())}})()`).catch(() => {});
 }
-async function barOpen() {
+async function barOpen(force = false) {
   clearTimeout(barEnd); if (bar && !bar.isDestroyed()) bar.destroy(); barAt = Date.now();
   bar = cover.open();
   barView = ''; barBig = false; lock(bar); const mine = bar; await mine.loadFile(path.join(__dirname, 'ui', 'status.html')); barSize(false); barShow(); if (!mine.isDestroyed()) mine.showInactive(); clearInterval(barTimer); barTimer = setInterval(barShow, 1000);
-  if (!auto.c.big || !(FAKE || cover.build() >= 19041)) return; barBig = true; barShow(); if (FAKE) return;
-  const ok = await cover.check(mine).catch((e) => { log('จอใหญ่: ' + e.message); return false; }); if (!ok) { barBig = false; barShow(); log('เครื่องนี้ใช้จอใหญ่ไม่ได้ ใช้แถบเล็กแทน'); await sleep(300); }
+  if (!auto.c.big && !force) return; barBig = true; barShow();
+  setTimeout(() => { if (!mine.isDestroyed() && barView === 'big') cover.film(mine).then((f) => log(`จอใหญ่: Windows ${require('os').release()} ${f.text}`), () => {}); }, 1500);
 }
 const barShop = () => !northOn() ? '' : live.text.startsWith('ร้านเหนือ') ? 'north' : 'home';
 const pausing = () => /(^|: )พัก/.test(live.text);
@@ -277,6 +278,10 @@ function ipc() {
     try { const r = await doNorth(yesterday()); refresh(r.ok ? 'happy' : 'sad', r.ok ? 'ได้ยอดร้านเหนือแล้ว ยังไม่ได้ส่ง ตรวจแล้วกด ส่งร้านเหนือ' : r.msg); return {}; } finally { show(); }
   }));
   on('steps', () => { const d = path.join(results(), 'north-steps'); if (!fs.existsSync(d)) return { error: 'ยังไม่มีภาพขั้นตอน กด ทำเฉพาะร้านเหนือ ก่อน' }; shell.openPath(d); return {}; });
+  on('tryBig', () => exclusive(async () => { // ดูจอใหญ่โดยไม่ต้องดึงยอด
+    refresh('work', 'ทดลองจอใหญ่ ไม่ได้ดึงยอด'); await barOpen(true); const mine = bar; await sleep(2500); const f = await cover.film(mine); log('ทดลองจอใหญ่: ' + f.text); await sleep(2500);
+    refresh(f.ok ? 'happy' : 'sad', f.ok ? 'จอใหญ่ใช้ได้' : 'คลิปไม่เดิน: ' + f.text); return f.ok ? {} : { error: 'คลิปไม่เดิน: ' + f.text };
+  }));
   on('previewNorth', () => {
     if (busy || !north || north.error || !hasToken() || !auto.c.owner) return null; const d = auto.peek(nkey(north.date));
     preview = { id: crypto.randomUUID(), text: northMessage(north, north.at, north.date < yesterday()), to: whoText(), north: true, again: d.done ? 'ร้านเหนือวันนี้เคยส่งแล้ว กดยืนยันจะส่งอีกครั้ง' : d.job || d.msg ? 'มีงานร้านเหนือค้างอยู่ อาจเคยส่งถึงแล้ว กดยืนยันจะส่งใหม่' : '' }; return preview;
